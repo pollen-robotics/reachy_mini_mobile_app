@@ -33,7 +33,7 @@ jobs:
           python-version: '3.12'
       - run: pip install --quiet -r scripts/stores/requirements.txt
       - name: Reviews
-        run: python3 scripts/stores/play.py reviews --days "${{ inputs.days || 60 }}" --json play-reviews.json
+        run: python3 scripts/stores/play.py reviews --days "${{ inputs.days || 3650 }}" --json play-reviews.json
       - uses: actions/upload-artifact@v4
         with:
           name: reviews-play
@@ -56,7 +56,7 @@ jobs:
           python-version: '3.12'
       - run: pip install --quiet -r scripts/stores/requirements.txt
       - name: Reviews
-        run: python3 scripts/stores/appstore.py reviews --days "${{ inputs.days || 60 }}" --json appstore-reviews.json
+        run: python3 scripts/stores/appstore.py reviews --days "${{ inputs.days || 3650 }}" --json appstore-reviews.json
       - uses: actions/upload-artifact@v4
         with:
           name: reviews-appstore
