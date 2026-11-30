@@ -126,6 +126,26 @@ claim, the status table is the store's.
 - Builds set `ITSAppUsesNonExemptEncryption = NO`, so export compliance
   is never asked.
 
+## Reviews
+
+`store-reviews.yml` (read-only, input `days`, default 7) runs
+`play.py reviews` and `appstore.py reviews`: reviews with text, as a
+summary table and as JSON artifacts (`reviews-play`, `reviews-appstore`,
+a list of `{store, id, rating, title, text, text_en, author, language,
+version, device, date, replied}`).
+
+```bash
+gh workflow run store-reviews.yml --ref main -f days=7
+R=$(gh run list --workflow store-reviews.yml -L 1 --json databaseId -q '.[0].databaseId')
+gh run watch "$R" >/dev/null; gh run download "$R" -D reviews/
+```
+
+- Play's API only returns reviews written or edited in the last 7 days.
+  Play texts come with an English translation in `text_en`.
+- App Store reviews have no app version; `language` is the country.
+- Star ratings without text are not listed by either store.
+- Replying is public: only on the user's explicit ask, with their text.
+
 ## Release notes
 
 Each store's notes cover what changed **since the version that store
