@@ -8,6 +8,7 @@
     appstore.py release --version X.Y.Z          (after approval, with a manual release)
     appstore.py phased --version X.Y.Z --state ACTIVE|PAUSED|COMPLETE
     appstore.py age-rating [--set QUESTION=VALUE ...]   (e.g. socialMedia=false)
+    appstore.py reviews [--days 30] [--json FILE]
 
 With --dry-run every read runs and every write is printed instead of sent.
 
@@ -24,6 +25,7 @@ import os
 import shlex
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 import jwt
 import requests
@@ -402,6 +404,44 @@ def cmd_age_rating(asc: Asc, args) -> None:
             'answer ' + ', '.join(f'{k}={v}' for k, v in changes.items()))
 
 
+def cmd_reviews(asc: Asc, args) -> None:
+    """Customer reviews with text, newest first, back to --days."""
+    since = datetime.now(timezone.utc) - timedelta(days=args.days)
+    out = []
+    path = f'/v1/apps/{asc.app_id}/customerReviews'
+    params: dict | None = {'sort': '-createdDate', 'limit': 200, 'include': 'response'}
+    while path:
+        page = asc.request('GET', path, params=params)
+        done = False
+        for r in page.get('data', []):
+            a = r['attributes']
+            when = datetime.fromisoformat(a['createdDate'])
+            if when < since:
+                done = True
+                break
+            out.append({
+                'store': 'appstore', 'id': r['id'], 'rating': a.get('rating'),
+                'title': (a.get('title') or '').strip(), 'text': (a.get('body') or '').strip(), 'text_en': None,
+                'author': a.get('reviewerNickname', ''), 'language': a.get('territory', ''),
+                'version': '', 'device': '', 'date': when.astimezone(timezone.utc).isoformat(),
+                'replied': rel_id(r, 'response') is not None,
+            })
+        nxt = page.get('links', {}).get('next')
+        if done or not nxt:
+            break
+        path, params = nxt.removeprefix(API), None
+    if args.json:
+        with open(args.json, 'w', encoding='utf-8') as fh:
+            json.dump(out, fh, ensure_ascii=False, indent=1)
+    lines = [f'### App Store reviews, last {args.days} days ({len(out)})', '']
+    if out:
+        lines += ['| Date | Stars | Country | Review | Replied |', '|---|---|---|---|---|']
+        for r in out:
+            text = f"**{r['title']}** {r['text']}".replace('|', '/').replace('\n', ' ')
+            lines.append(f"| {r['date'][:10]} | {r['rating']} | {r['language']} | {text} | {'yes' if r['replied'] else ''} |")
+    summary('\n'.join(lines) + '\n')
+
+
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--dry-run', action='store_true', help='print writes instead of sending them')
@@ -423,6 +463,9 @@ def main(argv: list[str]) -> None:
     p.add_argument('--manual-release', action='store_true', help='hold the approved version for `release`')
     p = sub.add_parser('release', parents=[common])
     p.add_argument('--version', required=True)
+    p = sub.add_parser('reviews')
+    p.add_argument('--days', type=int, default=30)
+    p.add_argument('--json', help='also write the reviews to this file')
     p = sub.add_parser('age-rating', parents=[common])
     p.add_argument('--set', action='append', metavar='QUESTION=VALUE',
                    help='answer a question, e.g. socialMedia=false (repeatable)')
@@ -435,6 +478,7 @@ def main(argv: list[str]) -> None:
     handlers = {
         'status': cmd_status, 'check-access': cmd_check_access, 'testflight': cmd_testflight,
         'submit': cmd_submit, 'release': cmd_release, 'phased': cmd_phased, 'age-rating': cmd_age_rating,
+        'reviews': cmd_reviews,
     }
     try:
         handlers[args.cmd](asc, args)

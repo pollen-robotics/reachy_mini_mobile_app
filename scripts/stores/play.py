@@ -11,6 +11,7 @@ edit is validated by Play and then deleted, so nothing changes on the store.
     play.py rollout --track production --fraction 0.5      (1 completes it)
     play.py halt    --track production
     play.py resume  --track production
+    play.py reviews [--days 7] [--json FILE]     (Play keeps only the last 7 days)
 
 Credentials: PLAY_SERVICE_ACCOUNT_JSON (the service account's JSON key).
 Package: PLAY_PACKAGE, default com.pollenrobotics.reachymini.
@@ -25,6 +26,7 @@ import os
 import shlex
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
@@ -285,6 +287,48 @@ def cmd_halt_resume(play: Play, args, halt: bool) -> None:
         raise
 
 
+def cmd_reviews(play: Play, args) -> None:
+    """Reviews with text. The API only returns those written or edited in the last 7 days."""
+    since = datetime.now(timezone.utc) - timedelta(days=args.days)
+    out, token = [], None
+    while True:
+        params = {'maxResults': 100, 'translationLanguage': 'en'}
+        if token:
+            params['token'] = token
+        page = play.call('GET', '/reviews', params=params)
+        for r in page.get('reviews', []):
+            user, dev = {}, {}
+            for c in r.get('comments', []):
+                user = c.get('userComment', user)
+                dev = c.get('developerComment', dev)
+            when = datetime.fromtimestamp(int(user.get('lastModified', {}).get('seconds', 0)), timezone.utc)
+            if when < since:
+                continue
+            translated = user.get('originalText') is not None
+            out.append({
+                'store': 'play', 'id': r['reviewId'], 'rating': user.get('starRating'),
+                'title': '', 'text': (user.get('originalText') if translated else user.get('text', '')).strip(),
+                'text_en': user.get('text', '').strip() if translated else None,
+                'author': r.get('authorName', ''), 'language': user.get('reviewerLanguage', ''),
+                'version': user.get('appVersionName', ''), 'device': user.get('device', ''),
+                'date': when.isoformat(), 'replied': bool(dev),
+            })
+        token = page.get('tokenPagination', {}).get('nextPageToken')
+        if not token:
+            break
+    out.sort(key=lambda r: r['date'], reverse=True)
+    if args.json:
+        with open(args.json, 'w', encoding='utf-8') as fh:
+            json.dump(out, fh, ensure_ascii=False, indent=1)
+    lines = [f'### Google Play reviews, last {args.days} days ({len(out)})', '']
+    if out:
+        lines += ['| Date | Stars | Version | Lang | Review | Replied |', '|---|---|---|---|---|---|']
+        for r in out:
+            text = (r['text_en'] or r['text']).replace('|', '/').replace('\n', ' ')
+            lines.append(f"| {r['date'][:10]} | {r['rating']} | {r['version']} | {r['language']} | {text} | {'yes' if r['replied'] else ''} |")
+    summary('\n'.join(lines) + '\n')
+
+
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--package', default=os.environ.get('PLAY_PACKAGE', DEFAULT_PACKAGE))
@@ -308,6 +352,9 @@ def main(argv: list[str]) -> None:
     p = sub.add_parser('rollout', parents=[common])
     p.add_argument('--track', default='production')
     p.add_argument('--fraction', type=float, required=True)
+    p = sub.add_parser('reviews')
+    p.add_argument('--days', type=int, default=7)
+    p.add_argument('--json', help='also write the reviews to this file')
     for name in ('halt', 'resume'):
         sub.add_parser(name, parents=[common]).add_argument('--track', default='production')
     args = parser.parse_args(argv)
@@ -321,6 +368,7 @@ def main(argv: list[str]) -> None:
         'rollout': cmd_rollout,
         'halt': lambda p, a: cmd_halt_resume(p, a, halt=True),
         'resume': lambda p, a: cmd_halt_resume(p, a, halt=False),
+        'reviews': cmd_reviews,
     }
     # Play keeps one open edit per app: another client opening or deleting
     # one (the upload job, a status run) deletes ours. Nothing was committed
