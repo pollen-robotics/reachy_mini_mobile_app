@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a new release of the mobile app - bump the version on main, tag it, create the GitHub release and start the signed iOS (TestFlight) + Android (Play Internal) build. Use when the user says "release", "do a release", "release it", "ship it", "bump the version", "cut / tag a build", "push a new build to the stores" or similar.
+description: Cut a new release of the mobile app - bump the version on main, tag it, create the GitHub release and start the signed iOS (TestFlight) + Android (Play Internal) build - and move builds between store channels (Play tracks, TestFlight groups, App Store review, staged / phased rollouts). Use when the user says "release", "do a release", "release it", "ship it", "bump the version", "cut / tag a build", "push a new build to the stores", "what's on the stores", "promote to production", "submit to the App Store", "roll out to X %" or similar.
 ---
 
 # Release the mobile app
@@ -9,7 +9,11 @@ A release is: a `chore(release): bump version to X.Y.Z` commit on `main`
 (`package.json` + `src-tauri/tauri.conf.json`), then a `vX.Y.Z` GitHub
 release. Creating the release creates the tag, and the tag push runs
 `.github/workflows/build-mobile.yml`, which builds and uploads the signed
-iOS build to TestFlight and the Android build to Play Internal.
+iOS build to TestFlight and the Android build to Play Internal. Both reach
+internal testers on their own: the internal TestFlight group gets every
+build, and a tag upload is rolled out on Play's internal track. Anything
+further (closed / open testing, production, App Store review) is a
+promotion, see "Stores" below.
 
 The user asking for a release **is** the permission to push the bump to
 `main` and create the release. Don't ask again. Stop and ask only in the
@@ -92,6 +96,21 @@ gh run list --workflow build-mobile.yml --branch "v$NEW" -L 1 \
 The run can take a few seconds to show up; retry a few times. Check
 `headSha` is `$COMMIT`. Don't wait for the build to finish (it takes a
 long time) unless the user asks; `gh run view <id>` shows its state later.
+
+## Stores
+
+Moving a build between store channels (Play tracks, TestFlight groups,
+App Review, staged / phased rollouts, release notes, age rating) has its
+own guide: read [STORES.md](STORES.md) before any store command. In
+short:
+
+- `store-status.yml` shows what is where. Read-only, run it any time.
+- `store-promote.yml` moves builds: a dry run first, the real change only
+  with `apply=true`. The `store-release` environment has no required
+  reviewer yet, so `apply=true` goes through at once.
+- Anything past internal testing, the rollout percentage, the release
+  notes and any age-rating answer need the user's explicit ask for that
+  version and channel.
 
 ## Report
 
