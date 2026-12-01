@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  accessoryChangeText,
   canLinkAccessory,
   describeAccessory,
   fromTagToken,
@@ -110,5 +111,29 @@ describe('canLinkAccessory', () => {
     expect(canLinkAccessory(view('none'), 'default')).toBe(false);
     expect(canLinkAccessory(view('unavailable'), 'default')).toBe(false);
     expect(canLinkAccessory(view('blank'), null)).toBe(false);
+  });
+});
+
+describe('accessoryChangeText', () => {
+  const v = (state: AccessoryState, personality: string | null = null) => ({ state, personality });
+  const hat = { ...v('known', 'noir_detective'), personalityName: 'Noir Detective' };
+
+  it('announces an accessory put on, and taken off', () => {
+    expect(accessoryChangeText(v('none'), hat)).toBe('Accessory: Noir Detective');
+    expect(accessoryChangeText(v('none'), v('blank'))).toBe('Blank accessory');
+    expect(accessoryChangeText(v('none'), v('unknown'))).toBe('Unrecognized accessory');
+    expect(accessoryChangeText(hat, v('none'))).toBe('Accessory removed');
+  });
+
+  it('announces a swap and a fresh link, not the same accessory again', () => {
+    expect(accessoryChangeText(v('known', 'default'), hat)).toBe('Accessory: Noir Detective');
+    expect(accessoryChangeText(v('blank'), hat)).toBe('Accessory: Noir Detective');
+    expect(accessoryChangeText(hat, hat)).toBeNull();
+  });
+
+  it('stays quiet when the reader appears or goes away', () => {
+    expect(accessoryChangeText(v('unavailable'), hat)).toBeNull();
+    expect(accessoryChangeText(hat, v('unavailable'))).toBeNull();
+    expect(accessoryChangeText(v('none'), v('none'))).toBeNull();
   });
 });

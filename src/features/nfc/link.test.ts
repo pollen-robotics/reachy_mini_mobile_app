@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ReachyMiniInstance } from '@/features/robot-session/sdk-types';
 
-import { linkAccessory } from './link';
+import { linkAccessory, unlinkAccessory } from './link';
 import type { NfcTag } from './nfcState';
 
 function fakeRobot(answer: unknown) {
@@ -65,5 +65,23 @@ describe('linkAccessory', () => {
       const outcome = await linkAccessory(null, 'noir_detective', null, { conversationLive });
       expect(outcome.ok).toBe(false);
     }
+  });
+});
+
+describe('unlinkAccessory', () => {
+  it('quick-erases the tag through the daemon', async () => {
+    const { robot, rpcCall } = fakeRobot({ success: true });
+
+    await expect(unlinkAccessory(robot)).resolves.toEqual({ ok: true, written: true });
+    expect(rpcCall).toHaveBeenCalledExactlyOnceWith(
+      'nfc.erase',
+      { full: false },
+      expect.anything()
+    );
+  });
+
+  it('reports a failed erase', async () => {
+    const { robot } = fakeRobot({ success: false, error: 'NO_TAG' });
+    expect((await unlinkAccessory(robot)).ok).toBe(false);
   });
 });

@@ -42,7 +42,7 @@ import { ConversationOrb, type OrbState } from './orb/ConversationOrb';
 import { ConversationCaption } from './orb/ConversationCaption';
 import { MuteSideButton, StopSideButton } from './orb/ConversationSideButtons';
 import { ConversationToolToast } from './orb/ConversationToolToast';
-import { AccessoryBadge } from './AccessoryBadge';
+import { AccessoryBadge, HatIcon } from './AccessoryBadge';
 import type {
   ConnectionState,
   ConversationState,
@@ -54,13 +54,16 @@ import {
   toRobotPersonalityName,
   useIsPersonalityOnRobot,
 } from '@/features/personalities';
-import type { AccessoryBadgeView, LinkOutcome } from '@/features/nfc';
+import { accessoryChangeText, type AccessoryBadgeView, type LinkOutcome } from '@/features/nfc';
 import { useActiveLanguageId } from '@/features/conversation-language';
 import {
   PersonalityStore,
   PersonalityPill,
   CreatePersonalityModal,
 } from '@/ui/widgets/personality-pill';
+
+/** How long "Accessory: …" / "Accessory removed" stays under the orb. */
+const ACCESSORY_TOAST_MS = 3_000;
 
 export interface ConversationPanelProps {
   /**
@@ -103,6 +106,8 @@ export interface ConversationPanelProps {
   onOpenAccessory?: () => void;
   /** "Link personality": write `personality` (as the robot names it) onto the accessory. */
   onLinkAccessory?: (personality: string) => Promise<LinkOutcome>;
+  /** "Unlink personality": make the accessory blank again. */
+  onUnlinkAccessory?: () => Promise<LinkOutcome>;
 }
 
 /** Which persona-authoring form (if any) is open in the body slot. */
@@ -119,6 +124,7 @@ export function ConversationPanel({
   accessory,
   onOpenAccessory,
   onLinkAccessory,
+  onUnlinkAccessory,
 }: ConversationPanelProps) {
   const orbState = mapToOrb(session.connectionState, session.conversationState);
   const live =
@@ -143,6 +149,40 @@ export function ConversationPanel({
   const activePersonalityId = activePersona.id;
   const activeOnRobot = useIsPersonalityOnRobot(activePersonalityId);
 
+  // The hat shows only with a reader plugged in, and grows out of the orb
+  // each time the tab opens. The tab is `display: none` while away, so the
+  // reveal waits two frames for the panel to lay out, or nothing animates.
+  const hatWanted = active && !!accessory && accessory.state !== 'unavailable';
+  const [hatShown, setHatShown] = useState(false);
+  useEffect(() => {
+    if (!hatWanted) {
+      setHatShown(false);
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setHatShown(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hatWanted]);
+
+  // A short toast under the orb when an accessory goes on or off the reader.
+  const [accessoryToast, setAccessoryToast] = useState<string | null>(null);
+  const lastAccessoryRef = useRef(accessory);
+  const accessoryToastTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const prev = lastAccessoryRef.current;
+    lastAccessoryRef.current = accessory;
+    const text = prev && accessory ? accessoryChangeText(prev, accessory) : null;
+    if (!text) return;
+    setAccessoryToast(text);
+    // Not cleared by the next render: only a newer toast restarts it.
+    window.clearTimeout(accessoryToastTimerRef.current);
+    accessoryToastTimerRef.current = window.setTimeout(
+      () => setAccessoryToast(null),
+      ACCESSORY_TOAST_MS
+    );
+  }, [accessory]);
+  useEffect(() => () => window.clearTimeout(accessoryToastTimerRef.current), []);
 
   // Personality picker open / closed. When open, the body slot
   // below the sub-header swaps from the orb area to the persona
@@ -410,23 +450,9 @@ export function ConversationPanel({
             justifyItems: 'center',
           }}
         >
-          {/* Top row: balances the third one so the orb stays centred,
-              and holds the accessory on the NFC reader, top-right like
-              the conversation app's own badge group. In the flow rather
-              than overlaid, so on a short screen it pushes the orb down
-              instead of covering it. */}
-          <Box sx={{ justifySelf: 'stretch', display: 'flex', justifyContent: 'flex-end', px: 3 }}>
-            {accessory && onOpenAccessory && onLinkAccessory && (
-              <AccessoryBadge
-                accessory={accessory}
-                activePersonality={toRobotPersonalityName(activePersonalityId)}
-                activePersonalityName={activePersona.name}
-                canLink={activeOnRobot}
-                onOpen={onOpenAccessory}
-                onLink={() => onLinkAccessory(toRobotPersonalityName(activePersonalityId))}
-              />
-            )}
-          </Box>
+          {/* Top spacer: balances the third row so the orb stays
+              centred regardless of caption / toast content. */}
+          <Box />
           <Stack
             direction="row"
             spacing={1.25}
@@ -440,12 +466,46 @@ export function ConversationPanel({
               micMuted={session.micMuted}
               onToggleMute={handleToggleMute}
             />
-            <ConversationOrb
-              state={orbState}
-              audioRef={orbRef}
-              ariaLabel="Conversation"
-              onClick={handleOrbClick}
-            />
+            <Box sx={{ position: 'relative' }}>
+              {/* The accessory on the NFC reader, above the orb on the
+                  same ring as the mic and stop buttons: same 52 px
+                  size, same 10 px gap (the row's `spacing`). It grows
+                  out of the orb's centre like they do; before the orb in
+                  the DOM so the orb covers it on the way. */}
+              {accessory && onOpenAccessory && onLinkAccessory && onUnlinkAccessory && (
+                <Box
+                  aria-hidden={!hatShown}
+                  sx={{
+                    position: 'absolute',
+                    left: '50%',
+                    bottom: hatShown ? 'calc(100% + 10px)' : '50%',
+                    transform: hatShown
+                      ? 'translate(-50%, 0) scale(1)'
+                      : 'translate(-50%, 50%) scale(0.55)',
+                    opacity: hatShown ? 1 : 0,
+                    pointerEvents: hatShown ? 'auto' : 'none',
+                    transition: 'bottom 0.25s ease, opacity 0.25s ease, transform 0.25s ease',
+                  }}
+                >
+                  <AccessoryBadge
+                    visible={hatShown}
+                    accessory={accessory}
+                    activePersonality={toRobotPersonalityName(activePersonalityId)}
+                    activePersonalityName={activePersona.name}
+                    canLink={activeOnRobot}
+                    onOpen={onOpenAccessory}
+                    onLink={() => onLinkAccessory(toRobotPersonalityName(activePersonalityId))}
+                    onUnlink={onUnlinkAccessory}
+                  />
+                </Box>
+              )}
+              <ConversationOrb
+                state={orbState}
+                audioRef={orbRef}
+                ariaLabel="Conversation"
+                onClick={handleOrbClick}
+              />
+            </Box>
             <StopSideButton live={live} onStop={handleStop} />
           </Stack>
           {/* Caption + toast anchored at the top of the bottom
@@ -474,6 +534,7 @@ export function ConversationPanel({
               label={session.toolToastLabel}
               variant={session.toolToastVariant}
             />
+            <ConversationToolToast label={accessoryToast} icon={<HatIcon size={14} />} />
           </Stack>
         </Box>
 

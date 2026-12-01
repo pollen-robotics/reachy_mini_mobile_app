@@ -18,7 +18,7 @@ export type {
 export { useAccessory } from './useAccessory';
 export type { AccessoryBadgeView } from './useAccessory';
 export type { AccessoryState } from './accessory';
-export { canLinkAccessory } from './accessory';
-export { linkAccessory } from './link';
+export { accessoryChangeText, canLinkAccessory } from './accessory';
+export { linkAccessory, unlinkAccessory } from './link';
 export type { LinkOutcome } from './link';
 export { useAccessoryPersonality } from './useAccessoryPersonality';

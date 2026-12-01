@@ -40,3 +40,18 @@ export async function linkAccessory(
     ? { ok: true, written: true }
     : { ok: false, error: describeTagError(result.error) };
 }
+
+/**
+ * Make the accessory blank again: the badge's "Unlink personality".
+ *
+ * A quick erase through the daemon, conversation or not: the app's own
+ * `rfid.erase` only wraps it, and a running app sees the tag go blank on
+ * its next read like any other change.
+ */
+export async function unlinkAccessory(robot: ReachyMiniInstance | null): Promise<LinkOutcome> {
+  if (!robot) return { ok: false, error: describeTagError('LINK_LOST') };
+  const result = await createNfcClient(robot).erase(false);
+  return result.success
+    ? { ok: true, written: true }
+    : { ok: false, error: describeTagError(result.error) };
+}

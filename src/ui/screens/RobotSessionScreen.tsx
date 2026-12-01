@@ -101,6 +101,7 @@ import { useChangePersonaAnimation } from '@/features/personalities/useChangePer
 import { DaemonStateProvider } from '@/features/daemon-state';
 import {
   linkAccessory,
+  unlinkAccessory,
   useAccessory,
   useAccessoryPersonality,
   useNfcReader,
@@ -1049,6 +1050,7 @@ function ConnectedSession({
                       conversationLive: isConversing,
                     })
                   }
+                  onUnlinkAccessory={() => unlinkAccessory(session.getRobot())}
                 />
               </Box>
             </Box>
