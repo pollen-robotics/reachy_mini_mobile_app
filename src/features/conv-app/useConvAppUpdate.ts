@@ -28,6 +28,7 @@ const POLL_MS = 3000;
 /** Consecutive unanswered polls tolerated mid-update: the robot is busy installing. */
 const MAX_FAILED_READS = 5;
 const UNKNOWN: ConvAppUpdateView = { state: 'unknown', version: null };
+const defaultSleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
 /** Read the daemon's view once. Any error (old daemon, offline) is `unknown`. */
 export async function readUpdateState(client: ConvAppClient): Promise<ConvAppUpdateView> {
@@ -54,7 +55,7 @@ export async function runUpdate(
   client: ConvAppClient,
   current: ConvAppUpdateView,
   onView: (view: ConvAppUpdateView) => void,
-  sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)),
+  sleep: (ms: number) => Promise<void> = defaultSleep,
   beforeUpdate?: () => Promise<void>
 ): Promise<ConvAppUpdateView> {
   onView({ ...current, state: 'updating' });
@@ -66,6 +67,31 @@ export async function runUpdate(
     onView(failed);
     return failed;
   }
+  const view = await pollUntilDone(client, current, sleep);
+  onView(view);
+  return view;
+}
+
+/**
+ * First read when the panel opens. An update still running (the panel was
+ * left and reopened mid-update) is followed to its end, not left spinning.
+ */
+export async function loadUpdateState(
+  client: ConvAppClient,
+  onView: (view: ConvAppUpdateView) => void,
+  sleep: (ms: number) => Promise<void> = defaultSleep
+): Promise<void> {
+  const view = await readUpdateState(client);
+  onView(view);
+  if (view.state === 'updating') onView(await pollUntilDone(client, view, sleep));
+}
+
+/** Poll until the daemon reports the update over. */
+async function pollUntilDone(
+  client: ConvAppClient,
+  current: ConvAppUpdateView,
+  sleep: (ms: number) => Promise<void>
+): Promise<ConvAppUpdateView> {
   let view: ConvAppUpdateView = { ...current, state: 'updating' };
   let failedReads = 0;
   while (view.state === 'updating') {
@@ -82,7 +108,6 @@ export async function runUpdate(
     // The daemon leaves the version out mid-update; keep showing the old one.
     view = { ...next, version: next.version ?? current.version };
   }
-  onView(view);
   return view;
 }
 
@@ -101,7 +126,7 @@ export function useConvAppUpdate(
     const robot = getRobot();
     if (!enabled || !robot) return;
     let cancelled = false;
-    void readUpdateState(createConvAppClient(robot)).then(v => {
+    void loadUpdateState(createConvAppClient(robot), v => {
       if (!cancelled) setView(v);
     });
     return () => {

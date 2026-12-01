@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ConvAppClient, ConvAppUpdate } from './client';
-import { readUpdateState, runUpdate } from './useConvAppUpdate';
+import { loadUpdateState, readUpdateState, runUpdate } from './useConvAppUpdate';
 
 function fakeClient(checks: Array<ConvAppUpdate | Error>) {
   return {
@@ -132,5 +132,27 @@ describe('runUpdate', () => {
     expect(stopConversation.mock.invocationCallOrder[0]).toBeLessThan(
       client.updateConvApp.mock.invocationCallOrder[0]
     );
+  });
+});
+
+describe('loadUpdateState', () => {
+  it('follows an update already running when the panel reopens', async () => {
+    const client = fakeClient([
+      { ...base, version: null, updating: true },
+      { ...base, version: null, updating: true },
+      { ...base, version: '1.1.0' },
+    ]);
+    const views: unknown[] = [];
+
+    await loadUpdateState(
+      client,
+      v => views.push(v),
+      async () => {}
+    );
+
+    expect(views).toEqual([
+      { state: 'updating', version: null },
+      { state: 'up-to-date', version: '1.1.0' },
+    ]);
   });
 });
