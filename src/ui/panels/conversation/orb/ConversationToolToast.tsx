@@ -18,11 +18,14 @@ export interface ConversationToolToastProps {
    *  icon) so a failed tool call - e.g. a camera error behind `look` -
    *  is visibly surfaced instead of silently fading out. */
   variant?: 'info' | 'error';
+  /** Replaces the spinning sparkle (info only), shown still. */
+  icon?: React.ReactNode;
 }
 
 export function ConversationToolToast({
   label,
   variant = 'info',
+  icon,
 }: ConversationToolToastProps) {
   const theme = useTheme();
   const visible = Boolean(label);
@@ -64,6 +67,8 @@ export function ConversationToolToast({
     >
       {isError ? (
         <ErrorOutlineIcon className="convo-tool-toast__icon" fontSize="inherit" />
+      ) : icon ? (
+        icon
       ) : (
         <AutoAwesomeIcon className="convo-tool-toast__icon" fontSize="inherit" />
       )}
