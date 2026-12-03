@@ -3843,6 +3843,7 @@ dependencies = [
  "tauri-plugin-blec",
  "tauri-plugin-fs",
  "tauri-plugin-http",
+ "tauri-plugin-in-app-browser",
  "tauri-plugin-keep-screen-on",
  "tauri-plugin-opener",
  "tauri-plugin-os",
@@ -5056,6 +5057,16 @@ dependencies = [
  "tokio",
  "url",
  "urlpattern 0.3.0",
+]
+
+[[package]]
+name = "tauri-plugin-in-app-browser"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

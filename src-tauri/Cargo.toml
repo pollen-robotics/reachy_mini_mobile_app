@@ -67,6 +67,13 @@ tauri-plugin-auth-session = "0.2"
 # conversation or open iframe app) - see `useKeepScreenOn` consumers.
 tauri-plugin-keep-screen-on = "0.1"
 
+# In-app browser (SFSafariViewController on iOS, Custom Tab on Android) for a
+# Python app's web UI on the robot's LAN. The WebView can't show those
+# plain-HTTP pages: iOS blocks them as mixed content from
+# `tauri://localhost`, Android release builds refuse cleartext traffic.
+# Local crate, see its `src/lib.rs`. JS: `shared/tauri/inAppBrowser.ts`.
+tauri-plugin-in-app-browser = { path = "plugins/tauri-plugin-in-app-browser" }
+
 # Native share sheet (Android Sharesheet / iOS Share Pane). Used as the
 # Android fallback for embedded apps that export a file: the Android
 # WebView has no `navigator.share`, so a Space (e.g. reachy-cameraman)

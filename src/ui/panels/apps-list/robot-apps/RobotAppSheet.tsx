@@ -26,17 +26,21 @@ import {
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import WebRoundedIcon from '@mui/icons-material/WebRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
 
 import type { AppEntry } from '@/features/apps/types';
+import type { AppGuiHints } from '@/features/robot-apps/app-gui';
 import { hasSpaceId } from '@/features/robot-apps/catalog';
 import { crashSummary } from '@/features/robot-apps/crash';
 import { describeJobPhase } from '@/features/robot-apps/job-phase';
 import type { InstalledRobotApp, RobotAppJob } from '@/features/robot-apps/types';
+import { type AppGuiHandle, useAppGui } from '@/features/robot-apps/useAppGui';
 import type { RobotAppsHandle } from '@/features/robot-apps/useRobotApps';
+import { openInAppBrowser } from '@/shared/tauri/inAppBrowser';
 import { useAndroidBack } from '@/shared/tauri/useAndroidBack';
 import { openExternalUrl } from '@/shared/tauri/openUrl';
 import { FONT_WEIGHT, LAYOUT, RADIUS, STATUS, TYPO } from '@/ui/design/tokens';
@@ -52,6 +56,8 @@ interface RobotAppSheetProps {
   app: AppEntry | null;
   installed: InstalledRobotApp | null;
   robotApps: RobotAppsHandle;
+  /** Where the robot is on the network, to open the app's web UI. */
+  appGuiHints: AppGuiHints;
   /** User-facing name of an installed app, from its entry name. */
   displayName: (entryName: string) => string;
   onClose: () => void;
@@ -63,6 +69,7 @@ export default function RobotAppSheet({
   app,
   installed,
   robotApps,
+  appGuiHints,
   displayName,
   onClose,
 }: RobotAppSheetProps) {
@@ -89,6 +96,7 @@ export default function RobotAppSheet({
   // Offline (session down or re-dialing) counts as busy: a tap would only
   // fail on the closed data channel.
   const busy = pending !== null || jobRunning || !online;
+  const gui = useAppGui(installed, isLive, appGuiHints);
 
   const handleStart = () => {
     if (!name) return;
@@ -227,6 +235,10 @@ export default function RobotAppSheet({
                 </ActionButton>
               )}
 
+              {installed && isLive && gui.state.status !== 'none' && (
+                <AppGuiAction gui={gui} starting={running.state === 'starting'} />
+              )}
+
               {installed && isLive && (
                 <Box sx={{ display: 'flex', gap: 1 }}>
                   <ActionButton
@@ -311,6 +323,68 @@ export default function RobotAppSheet({
         </DialogActions>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * "Open app interface": the app's own web UI, in the in-app browser. The page
+ * is plain HTTP on the robot's LAN, so it only opens from the same network;
+ * off it, the button gives way to a note and a retry.
+ */
+function AppGuiAction({ gui, starting }: { gui: AppGuiHandle; starting: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const { state, retry } = gui;
+
+  if (state.status === 'unreachable') {
+    return (
+      <Alert
+        severity="info"
+        action={
+          <Button color="inherit" size="small" onClick={retry} sx={{ textTransform: 'none' }}>
+            Retry
+          </Button>
+        }
+      >
+        This app has its own interface. Connect your phone to the same Wi-Fi network as Reachy
+        to open it.
+      </Alert>
+    );
+  }
+
+  const ready = state.status === 'ready' && !starting;
+  const open = async () => {
+    if (state.status !== 'ready') return;
+    setError(null);
+    try {
+      await openInAppBrowser(state.url);
+    } catch (err) {
+      console.error('[RobotAppSheet] failed to open the app interface:', err);
+      setError("Couldn't open the app's interface.");
+    }
+  };
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <ActionButton
+        primary
+        icon={<WebRoundedIcon />}
+        disabled={!ready}
+        loading={!ready}
+        onClick={() => void open()}
+      >
+        Open app interface
+      </ActionButton>
+      <Typography sx={{ fontSize: TYPO.micro, color: 'text.secondary', textAlign: 'center' }}>
+        {state.status === 'checking'
+          ? 'Looking for Reachy on your network…'
+          : 'Works when your phone is on the same Wi-Fi as Reachy.'}
+      </Typography>
+      {error && (
+        <Alert severity="warning" sx={{ mt: 0.5 }}>
+          {error}
+        </Alert>
+      )}
+    </Box>
   );
 }
 

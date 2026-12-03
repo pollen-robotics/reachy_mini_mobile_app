@@ -138,6 +138,7 @@ export function orphanRunningApp(
     emoji: null,
     private: false,
     customAppUrl: null,
+    customAppLanUrl: null,
   };
 }
 

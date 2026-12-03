@@ -50,6 +50,7 @@ describe('findInstalled', () => {
     emoji: null,
     private: false,
     customAppUrl: null,
+    customAppLanUrl: null,
     ...over,
   });
 
@@ -79,6 +80,7 @@ describe('orphans (running, but missing from the installed list)', () => {
     emoji: null,
     private: false,
     customAppUrl: null,
+    customAppLanUrl: null,
   };
 
   it('reports the app holding the slot when the list lacks it', () => {

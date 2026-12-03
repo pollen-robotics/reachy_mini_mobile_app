@@ -81,6 +81,7 @@ interface WireInstalled {
   emoji?: string | null;
   private?: boolean;
   custom_app_url?: string | null;
+  custom_app_lan_url?: string | null;
 }
 
 const RUN_STATES: readonly RobotAppRunState[] = [
@@ -111,6 +112,7 @@ function parseInstalled(wire: WireInstalled): InstalledRobotApp {
     emoji: wire.emoji ?? null,
     private: wire.private === true,
     customAppUrl: wire.custom_app_url ?? null,
+    customAppLanUrl: wire.custom_app_lan_url ?? null,
   };
 }
 

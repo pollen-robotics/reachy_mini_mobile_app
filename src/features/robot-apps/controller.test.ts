@@ -50,6 +50,7 @@ const INSTALLED = {
       emoji: '🎭',
       private: false,
       custom_app_url: 'http://0.0.0.0:7860/',
+      custom_app_lan_url: 'http://192.168.1.95:7860/',
     },
   ],
 };
