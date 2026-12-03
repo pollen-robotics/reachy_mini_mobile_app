@@ -12,6 +12,7 @@ vX.Y.Z tag ──► build-mobile.yml ──► TestFlight ──► internal gr
                                 └──► Play internal track, rolled out (automatic)
 
 store-promote.yml ──► Play: internal ─► production (or alpha / beta), at a %
+                  │         ─► Google review ─► Publish in the Console (by hand)
                   └──► App Store: submit for App Review ─► released after approval
 ```
 
@@ -89,8 +90,23 @@ claim, the status table is the store's.
 
 - `--notes` sets "What's new" (en-US, 500 characters max). Without it
   Play shows the previous release's notes; the CI upload carries none.
-- Production updates go through Google's review before users get them,
-  then publish on their own.
+- **Managed publishing is on** for this app: a production change goes
+  through Google's review, then **waits** in the Console until someone
+  publishes it. The API (and `store-status`) already shows the release
+  as `completed` at that point, but users still get the old version: the
+  public page (`play.google.com/store/apps/details?id=…`) is the truth.
+  0.12.2 sat approved for a week this way (published 2026-12-03).
+  - There is no API call to publish. After a promotion, check the
+    Console a day or two later: Publishing overview ("Vue d'ensemble de
+    la publication") → "Changes ready to publish" → **Publish N
+    change(s)** → confirm in the dialog. Read the list first: it holds
+    every approved change (listing, content rating …), not only the
+    release.
+  - Claude can do it in the user's signed-in Chrome (Claude in Chrome),
+    on the user's ask for that release. Console URL:
+    `https://play.google.com/console/u/0/developers/5435066126989046795/app/4974748866448938610/publishing`.
+  - Turning managed publishing off (same page, "Publication gérée") makes
+    approved changes go live on their own; that's the user's call.
 - A release at 100 % cannot be halted, only replaced by a newer build. A
   staged rollout (e.g. 0.1 = 10 %) can be halted, then raised with
   `rollout`.
@@ -119,10 +135,23 @@ claim, the status table is the store's.
 - Age rating: Apple added questions in 2026 (social media since
   September). An unanswered one blocks every submission. Answering is a
   declaration in Pollen's name, so **the user decides each answer**;
-  `age-rating` shows the questions, then set what they chose. Answered so
-  far: `socialMedia=false` (2026-11-27: no feed, posts or likes between
-  users). Still unanswered and not yet required at that date:
-  `datingAndRelationships`, `sharedLocation`, `socialMediaAgeRestricted`.
+  `age-rating` shows the questions, then set what they chose.
+  - Answers only change while a version is being prepared: with the
+    live version alone, `age-rating --set` stops with "No editable app
+    info". Set them after `submit` creates the version, then rerun
+    `submit`.
+  - Answered: `socialMedia=false` (2026-11-27: no feed, posts or likes
+    between users).
+  - Decided by the user on 2026-12-02, **to set on the next version
+    before it goes to review** (Apple requires them from 2027-01-15, or
+    as soon as an update touches that section):
+    `sharedLocation=false` (the app never uses location),
+    `datingAndRelationships=false` (no romantic companion; built-in
+    personalities aren't romantic), `socialMediaAgeRestricted=false`
+    (no social media, no age check). With these the rating stays 9+.
+    ```
+    -f args="age-rating --set sharedLocation=false --set datingAndRelationships=false --set socialMediaAgeRestricted=false"
+    ```
 - Builds set `ITSAppUsesNonExemptEncryption = NO`, so export compliance
   is never asked.
 
