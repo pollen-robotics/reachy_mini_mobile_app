@@ -119,6 +119,7 @@ import {
   sheetInstalledApp,
   usePythonAppsCatalog,
 } from '@/features/robot-apps/catalog';
+import type { AppGuiHints } from '@/features/robot-apps/app-gui';
 import type { RobotAppsHandle } from '@/features/robot-apps/useRobotApps';
 import IllustratedState from '@/ui/design/IllustratedState';
 import { railActionButtonSx } from '@/ui/design/railActionButtonSx';
@@ -148,6 +149,8 @@ interface AppsTabViewProps {
   onOpen: (app: AppEntry) => void;
   /** The robot's Python apps (installed, running, jobs). */
   robotApps: RobotAppsHandle;
+  /** Where the robot is on the network, to open a Python app's web UI. */
+  appGuiHints: AppGuiHints;
   ref?: Ref<AppsTabViewHandle>;
 }
 
@@ -215,7 +218,7 @@ const RAIL_PANEL_FIRST_SX = {
   pb: 0,
 } as const;
 
-export default function AppsTabView({ onOpen, robotApps, ref }: AppsTabViewProps) {
+export default function AppsTabView({ onOpen, robotApps, appGuiHints, ref }: AppsTabViewProps) {
   const { state, refresh } = useApps();
   const pythonCatalog = usePythonAppsCatalog(true);
   // Python app whose sheet is open (install / start / stop / ...).
@@ -789,6 +792,7 @@ export default function AppsTabView({ onOpen, robotApps, ref }: AppsTabViewProps
         app={sheetApp}
         installed={sheetInstalled}
         robotApps={robotApps}
+        appGuiHints={appGuiHints}
         displayName={name =>
           displayNameFor(name, robotApps.snapshot.installed, pythonCatalog.data)
         }

@@ -22,7 +22,8 @@ Where it shows in the UI:
   Reachy apps form a searchable list (403 today) with Get / Open buttons.
 - **App sheet**: install, start, stop, restart, update and uninstall. It shows
   live install logs and crash details. Replacing a running app or uninstalling
-  asks for confirmation first.
+  asks for confirmation first. While an app with its own web UI runs, the
+  sheet offers "Open app interface" (see below).
 
 The conversation app does not appear in the robot-apps catalog, because the
 Talk tab owns it.
@@ -40,7 +41,7 @@ inline `install` that reported no progress. The daemon branch adds:
 
 | Method | Params | Result |
 |---|---|---|
-| `apps.list_installed` | – | `{apps: [{name, description, url, space_id, title, emoji, private, custom_app_url}]}` |
+| `apps.list_installed` | – | `{apps: [{name, description, url, space_id, title, emoji, private, custom_app_url, custom_app_lan_url}]}`. `custom_app_lan_url` is `custom_app_url` with the robot's Wi-Fi address in place of `0.0.0.0` / loopback (`null` on a Lite, or from older daemons). |
 | `apps.install_space` | `{space_id: "owner/repo"}` | `{job_id, name}`. The Space is resolved on the Hub with the robot's token, so the owner's private Spaces work too. It must carry the `reachy_mini_python_app` tag. |
 | `apps.remove` | `{name}` | `{job_id}` |
 | `apps.update` | `{name}` | `{started, job_id}` (#1471's API). The app is stopped first if it runs; a second call while it updates answers `started: false` with the running job's id. |
@@ -119,11 +120,20 @@ stale central peer, and the libnice abort.
    media server and the central relay, which drops the WebRTC session. The
    phone reconnects as a control-only session. Nothing tells the user that the
    app caused the drop.
-3. **App web UIs (`custom_app_url`, e.g. `:7860`) are LAN-only and HTTP.**
-   They can't be opened from a remote phone, and the WebView's mixed-content
-   rules would block them even on the LAN. Fixing this needs either an HTTP
-   proxy over the data channel or the app exposing its settings over `/rpc`.
-   It is not surfaced in the UI yet.
+3. **App web UIs (`custom_app_url`, e.g. `:7860`) open on the LAN only.**
+   The sheet's "Open app interface" opens them in the system's in-app browser
+   (`SFSafariViewController` on iOS, a Custom Tab on Android; local plugin
+   `src-tauri/plugins/tauri-plugin-in-app-browser`). The app's WebView can't:
+   iOS blocks the plain-HTTP page as mixed content from `tauri://localhost`,
+   and Android release builds refuse cleartext traffic
+   (`net::ERR_CLEARTEXT_NOT_PERMITTED`, checked on device). The address comes
+   from `custom_app_lan_url`, else the WebRTC pair's robot address on a LAN
+   link, else `reachy-mini.local` (only if the daemon there gives the same
+   robot name); each is checked against the daemon's `:8000` status first
+   (`features/robot-apps/app-gui.ts`). From another network the sheet says to
+   join Reachy's Wi-Fi. Opening them from a remote phone would still need an
+   HTTP proxy over the data channel, or the app exposing its settings over
+   `/rpc`.
 4. **Two motor drivers.** A running Python app and the phone (telepresence,
    first wake-up) can both command the motors. So can a JS iframe app: while a
    local app holds the slot, the daemon accepts a new remote session as

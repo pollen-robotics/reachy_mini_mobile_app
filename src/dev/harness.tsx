@@ -49,6 +49,7 @@ function Harness() {
           <AppsTabView
             onOpen={app => console.log('[harness] open', app.id)}
             robotApps={robotApps}
+            appGuiHints={{ transport: null, robotName: null }}
           />
         </Box>
       </ThemeProvider>

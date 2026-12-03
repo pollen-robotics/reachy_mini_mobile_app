@@ -37,8 +37,17 @@ export interface InstalledRobotApp {
   description: string;
   emoji: string | null;
   private: boolean;
-  /** The app's own web UI on the robot's LAN, if it serves one. */
+  /**
+   * The app's own web UI as the app declares it, if it serves one. Its host
+   * is usually `0.0.0.0` (the address it binds), so it can't be opened as
+   * is: see `app-gui.ts`.
+   */
   customAppUrl: string | null;
+  /**
+   * The same URL with the robot's Wi-Fi address as host, from daemons that
+   * resolve it (`custom_app_lan_url`). `null` from older daemons.
+   */
+  customAppLanUrl: string | null;
 }
 
 export type RobotAppJobKind = 'install' | 'remove' | 'update';

@@ -52,6 +52,9 @@ pub fn run() {
         // No-op on desktop; the JS wrapper falls back to the Web
         // Wake Lock API for the macOS / Linux preview builds.
         .plugin(tauri_plugin_keep_screen_on::init())
+        // In-app browser for a Python app's web UI on the robot's LAN
+        // (Safari sheet on iOS, Custom Tab on Android; see the crate).
+        .plugin(tauri_plugin_in_app_browser::init())
         // BLE central for WiFi provisioning (scan/connect/notify against the
         // robot's GATT command service). Handles the Android BLE runtime +
         // permission plumbing; the JS side lives in `features/ble/bleWifi.ts`.

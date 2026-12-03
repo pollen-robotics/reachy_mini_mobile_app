@@ -60,7 +60,7 @@
  * on tab-switch because it's the only piece whose silence-while-
  * background is actually surprising / wasteful.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
   BottomNavigation,
@@ -107,6 +107,7 @@ import {
   useNfcReader,
 } from '@/features/nfc';
 import type { AppEntry } from '@/features/apps/types';
+import type { AppGuiHints } from '@/features/robot-apps/app-gui';
 import { useRobotApps } from '@/features/robot-apps/useRobotApps';
 import { forgetRobot } from '@/features/auth/knownRobots';
 import AppIframeOverlay from '@/ui/panels/apps-list/AppIframeOverlay';
@@ -598,6 +599,17 @@ function ConnectedSession({
     active: tab === 'apps' && session.phase === 'live' && openedApp === null,
     online: session.phase === 'live' && openedApp === null,
   });
+  // What the session knows of the robot's address, for opening a Python
+  // app's web UI on the LAN (see `features/robot-apps/app-gui.ts`).
+  const transportKind = session.webrtcTransport?.kind ?? null;
+  const transportIp = session.webrtcTransport?.remoteIp ?? null;
+  const appGuiHints = useMemo<AppGuiHints>(
+    () => ({
+      transport: transportKind ? { kind: transportKind, remoteIp: transportIp } : null,
+      robotName: displayName,
+    }),
+    [transportKind, transportIp, displayName]
+  );
   // Robot Settings overlay, toggled from the topbar cog. This is now the
   // single topbar sheet: it leads with robot-level Audio + the
   // conversation options, and drills into "About & diagnostics" (the old
@@ -1150,7 +1162,12 @@ function ConnectedSession({
                 flexDirection: 'column',
               }}
             >
-              <AppsTabView ref={appsViewRef} onOpen={setOpenedApp} robotApps={robotApps} />
+              <AppsTabView
+                ref={appsViewRef}
+                onOpen={setOpenedApp}
+                robotApps={robotApps}
+                appGuiHints={appGuiHints}
+              />
             </Box>
           )}
 
