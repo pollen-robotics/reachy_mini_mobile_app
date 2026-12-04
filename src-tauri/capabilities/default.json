@@ -25,6 +25,7 @@
         { "url": "https://*.huggingface.co/*" },
         { "url": "https://pollen-robotics.com/*" },
         { "url": "https://www.pollen-robotics.com/*" },
+        { "url": "https://store.pollen-robotics.com/*" },
         { "url": "https://discord.gg/*" },
         { "url": "https://github.com/*" },
         { "url": "mailto:*" },
