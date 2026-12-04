@@ -18,6 +18,8 @@ const NEW_DAEMON = {
   customAppUrl: 'http://0.0.0.0:7860/',
   customAppLanUrl: 'http://192.168.1.95:7860/',
 };
+/** Bound to loopback: the daemon gives no LAN URL, and none works. */
+const LOOPBACK_APP = { customAppUrl: 'http://127.0.0.1:8042', customAppLanUrl: null };
 const NO_HINTS: AppGuiHints = { transport: null, robotName: null };
 const LAN: AppGuiHints = {
   transport: { kind: 'lan', remoteIp: '192.168.1.95' },
@@ -30,12 +32,18 @@ function probeOn(answers: Record<string, DaemonIdentity>) {
 }
 
 describe('guiUrlOnHost', () => {
-  it('swaps an address that only works on the robot', () => {
+  it('swaps a wildcard address', () => {
     expect(guiUrlOnHost('http://0.0.0.0:7860/', '10.0.0.5')).toBe('http://10.0.0.5:7860/');
-    expect(guiUrlOnHost('http://localhost:8042/settings?a=1', '10.0.0.5')).toBe(
+    expect(guiUrlOnHost('http://0.0.0.0:8042/settings?a=1', '10.0.0.5')).toBe(
       'http://10.0.0.5:8042/settings?a=1'
     );
     expect(guiUrlOnHost('http://[::]:7860/', '10.0.0.5')).toBe('http://10.0.0.5:7860/');
+  });
+
+  it('has no URL for a loopback address, which only answers on the robot', () => {
+    expect(guiUrlOnHost('http://localhost:8042/settings?a=1', '10.0.0.5')).toBeNull();
+    expect(guiUrlOnHost('http://127.0.0.1:8042/', '10.0.0.5')).toBeNull();
+    expect(guiUrlOnHost('http://[::1]:7860/', '10.0.0.5')).toBeNull();
   });
 
   it('keeps a real host and rejects what is not an http URL', () => {
@@ -88,6 +96,10 @@ describe('hasAppGui', () => {
     expect(hasAppGui({ customAppUrl: null, customAppLanUrl: null })).toBe(false);
     expect(hasAppGui(null)).toBe(false);
   });
+
+  it('is false for a UI bound to loopback', () => {
+    expect(hasAppGui(LOOPBACK_APP)).toBe(false);
+  });
 });
 
 describe('resolveAppGuiUrl', () => {
@@ -132,6 +144,12 @@ describe('resolveAppGuiUrl', () => {
     const probe = probeOn({});
     await expect(resolveAppGuiUrl(NEW_DAEMON, LAN, probe)).resolves.toBeNull();
     expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it('is null for a UI bound to loopback, without probing', async () => {
+    const probe = probeOn({ '192.168.1.95': { robotName: null, wlanIp: null } });
+    await expect(resolveAppGuiUrl(LOOPBACK_APP, LAN, probe)).resolves.toBeNull();
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it('is null for an app without a web UI, without probing', async () => {
