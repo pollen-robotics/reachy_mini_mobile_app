@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Box } from '@mui/material';
+import { invoke } from '@tauri-apps/api/core';
+import { getPlatform } from '@/shared/platform';
+import type { LocalNetworkPermissionStatus } from '@/features/robot-session/local-network-recovery';
+import type { CentralRobotEntry } from '@/features/auth/fetchRobotsFromCentral';
 
 import EulaConsentModal from '@/ui/screens/EulaConsentModal';
 import ScanScreen from '@/ui/screens/ScanScreen';
 import SplashScreen from '@/ui/screens/SplashScreen';
 import WelcomeBackScreen from '@/ui/screens/WelcomeBackScreen';
 import RemoteSignInScreen from '@/ui/screens/RemoteSignInScreen';
-import RobotSessionScreen, {
-  type ConnectionTarget,
-} from '@/ui/screens/RobotSessionScreen';
+import RobotSessionScreen, { type ConnectionTarget } from '@/ui/screens/RobotSessionScreen';
 import SetupWizardScreen from '@/ui/screens/SetupWizardScreen';
 import BleToolsScreen from '@/ui/screens/BleToolsScreen';
 import ScreenTransition from '@/ui/design/ScreenTransition';
@@ -56,6 +58,8 @@ export default function App() {
   const [splashDone, setSplashDone] = useState(false);
   const [screen, setScreen] = useState<Screen>('scan');
   const [target, setTarget] = useState<ConnectionTarget | null>(null);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const preparingConnection = useRef(false);
   // Bluetooth tools opened from the robot settings: skip their intro.
   const [bleToolsSkipIntro, setBleToolsSkipIntro] = useState(false);
   // True for the ~1.5 s celebratory transition that runs right
@@ -97,6 +101,36 @@ export default function App() {
   const backToScan = (): void => {
     setTarget(null);
     setScreen('scan');
+  };
+
+  const openSession = (
+    robot: CentralRobotEntry,
+    localNetworkPermission: LocalNetworkPermissionStatus = 'notRequired',
+  ): void => {
+    setSessionAttempt(attempt => attempt + 1);
+    setTarget({ kind: 'remote', robot, localNetworkPermission });
+    setScreen('session');
+  };
+
+  const connectToRobot = async (robot: CentralRobotEntry): Promise<void> => {
+    if (getPlatform() !== 'android') {
+      openSession(robot);
+      return;
+    }
+    if (preparingConnection.current) return;
+    preparingConnection.current = true;
+    try {
+      const permission = await invoke<{ status: LocalNetworkPermissionStatus }>(
+        'prepare_local_connection'
+      );
+      // A declined LAN grant doesn't prevent the normal internet connection attempt.
+      openSession(robot, permission.status);
+    } catch {
+      // Keep cloud/relay connections usable if permission lookup itself fails.
+      openSession(robot);
+    } finally {
+      preparingConnection.current = false;
+    }
   };
 
   const handleSignOut = (): void => {
@@ -197,7 +231,9 @@ export default function App() {
     if (screen === 'session' && target) {
       return (
         <RobotSessionScreen
+          key={sessionAttempt}
           target={target}
+          onRetryWithLocalNetwork={() => openSession(target.robot)}
           token={token}
           username={username}
           onBack={backToScan}
@@ -224,14 +260,13 @@ export default function App() {
         <SetupWizardScreen
           token={token}
           onCancel={backToScan}
-          onComplete={(result) => {
+          onComplete={result => {
             // If the freshly-provisioned robot already appeared on
             // central, jump straight into a session with it. Otherwise
             // (Wi-Fi joined but not yet registered) fall back to the
             // list, which keeps polling and will surface it shortly.
             if (result.robot) {
-              setTarget({ kind: 'remote', robot: result.robot });
-              setScreen('session');
+              void connectToRobot(result.robot);
             } else {
               backToScan();
             }
@@ -246,9 +281,8 @@ export default function App() {
       <ScanScreen
         token={token}
         username={username}
-        onRemotePicked={(robot) => {
-          setTarget({ kind: 'remote', robot });
-          setScreen('session');
+        onRemotePicked={robot => {
+          void connectToRobot(robot);
         }}
         onStartSetup={() => setScreen('setup')}
         onOpenBleTools={() => {
@@ -276,6 +310,7 @@ export default function App() {
     >
       <ScreenTransition screenKey={screen}>{currentScreen}</ScreenTransition>
 
+
       {/* Post-sign-in welcome overlay. Sits at the modal layer
           above whichever screen is currently mounted (always
           ScanScreen in practice, since the OAuth callback always
@@ -284,10 +319,7 @@ export default function App() {
           already kicking off `useRemoteRobots`, so by the time
           the welcome fades out the list is usually populated. */}
       {justSignedIn && (
-        <WelcomeBackScreen
-          username={username}
-          onDone={() => setJustSignedIn(false)}
-        />
+        <WelcomeBackScreen username={username} onDone={() => setJustSignedIn(false)} />
       )}
     </Box>
   );

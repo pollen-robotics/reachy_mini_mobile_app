@@ -74,6 +74,7 @@ export interface RobotSessionHandle {
   conversationState: ConversationState;
   /** Last fatal error message surfaced by the engine, or null. */
   errorMessage: string | null;
+  localNetworkFailureCandidate: boolean;
   /** Mic gate state mirrored from the engine. */
   micMuted: boolean;
   /** Most recent tool-call toast label, or null when dismissed. */
@@ -315,6 +316,7 @@ export function useRobotSession({
   const [conversationState, setConversationState] =
     useState<ConversationState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [localNetworkFailureCandidate, setLocalNetworkFailureCandidate] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
   const [toolToastLabel, setToolToastLabel] = useState<string | null>(null);
   const [toolToastVariant, setToolToastVariant] = useState<"info" | "error">(
@@ -426,9 +428,10 @@ export function useRobotSession({
           if (cancelToken.cancelled) return;
           setConversationState(state);
         },
-        onErrorMessageChange: (message) => {
+        onErrorMessageChange: (message, localNetworkCandidate = false) => {
           if (cancelToken.cancelled) return;
           setErrorMessage(message);
+          setLocalNetworkFailureCandidate(localNetworkCandidate);
         },
         onMicMutedChange: (muted) => {
           if (cancelToken.cancelled) return;
@@ -690,6 +693,7 @@ export function useRobotSession({
     connectionState,
     conversationState,
     errorMessage,
+    localNetworkFailureCandidate,
     micMuted,
     toolToastLabel,
     toolToastVariant,

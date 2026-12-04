@@ -126,6 +126,12 @@ import LeavingView from './session/LeavingView';
 import ReconnectingView from './session/ReconnectingView';
 import RobotInfoPanel from './session/RobotInfoPanel';
 import SessionErrorView from './session/SessionErrorView';
+import { invoke } from '@tauri-apps/api/core';
+import {
+  getLocalNetworkHelp,
+  shouldSuggestLocalNetwork,
+  type LocalNetworkPermissionStatus,
+} from '@/features/robot-session/local-network-recovery';
 import StopAppDialog from './session/StopAppDialog';
 import { isDaemonOutdated, useLatestDaemonVersion } from '@/features/daemon-update/latestRelease';
 import { SKIP_DAEMON_UPDATE } from '@/shared/env';
@@ -137,6 +143,7 @@ import { RobotVolumeKeys } from '@/ui/widgets/volume-keys/RobotVolumeKeys';
 export type ConnectionTarget = {
   kind: 'remote';
   robot: CentralRobotEntry;
+  localNetworkPermission?: LocalNetworkPermissionStatus;
 };
 
 interface RobotSessionScreenProps {
@@ -144,6 +151,7 @@ interface RobotSessionScreenProps {
   token: string;
   username: string | null;
   onBack: () => void;
+  onRetryWithLocalNetwork: () => void;
   /** Leave the session for the Bluetooth "Change Wi-Fi network" flow. */
   onChangeWifi: () => void;
 }
@@ -156,6 +164,7 @@ export default function RobotSessionScreen({
   username,
   onBack,
   onChangeWifi,
+  onRetryWithLocalNetwork,
 }: RobotSessionScreenProps) {
   const robotId = extractRobotId(target.robot);
   const robotName = extractRobotName(target.robot) ?? robotId ?? 'Reachy Mini';
@@ -178,6 +187,8 @@ export default function RobotSessionScreen({
       token={token}
       username={username}
       onBack={onBack}
+      initialLocalNetworkPermission={target.localNetworkPermission ?? 'notRequired'}
+      onRetryWithLocalNetwork={onRetryWithLocalNetwork}
       onChangeWifi={onChangeWifi}
     />
   );
@@ -188,6 +199,8 @@ interface ConnectedSessionProps {
   robotName: string;
   robotHardwareId: string | null;
   robotTransport: string;
+  initialLocalNetworkPermission: LocalNetworkPermissionStatus;
+  onRetryWithLocalNetwork: () => void;
   token: string;
   username: string | null;
   onBack: () => void;
@@ -241,6 +254,8 @@ function ConnectedSession({
   username,
   onBack,
   onChangeWifi,
+  initialLocalNetworkPermission,
+  onRetryWithLocalNetwork,
 }: ConnectedSessionProps) {
   const orbRef = useRef<HTMLButtonElement | null>(null);
 
@@ -666,7 +681,9 @@ function ConnectedSession({
   const [leaving, setLeaving] = useState(false);
   const leavingTriggeredRef = useRef(false);
   /** Where to go once torn down: the robot list, or the Bluetooth Wi-Fi flow. */
-  const leaveToRef = useRef<'back' | 'wifi'>('back');
+  const leaveToRef = useRef<'back' | 'wifi' | 'local-network-retry'>('back');
+  const requestingLocalNetwork = useRef(false);
+  const [localNetworkPermission, setLocalNetworkPermission] = useState(initialLocalNetworkPermission);
   useEffect(() => {
     if (!leaving) return;
     let cancelled = false;
@@ -674,17 +691,35 @@ function ConnectedSession({
       await session.tearDown();
       if (cancelled) return;
       if (leaveToRef.current === 'wifi') onChangeWifi();
+      else if (leaveToRef.current === 'local-network-retry') onRetryWithLocalNetwork();
       else onBack();
     })();
     return () => {
       cancelled = true;
     };
-  }, [leaving, onBack, onChangeWifi, session]);
+  }, [leaving, onBack, onChangeWifi, onRetryWithLocalNetwork, session]);
 
   const handleLeave = (): void => {
     if (leavingTriggeredRef.current) return;
     leavingTriggeredRef.current = true;
     setLeaving(true);
+  };
+
+  const requestLocalNetworkAndRetry = async (): Promise<void> => {
+    if (requestingLocalNetwork.current || leavingTriggeredRef.current) return;
+    requestingLocalNetwork.current = true;
+    try {
+      const { status } = await invoke<{ status: LocalNetworkPermissionStatus }>('prepare_local_connection');
+      if (leavingTriggeredRef.current) return;
+      setLocalNetworkPermission(status);
+      if (status !== 'granted' && status !== 'notRequired') return;
+      leaveToRef.current = 'local-network-retry';
+      handleLeave();
+    } catch (error) {
+      console.warn('[session] could not request local network access:', error);
+    } finally {
+      requestingLocalNetwork.current = false;
+    }
   };
 
   const handleLeaveToChangeWifi = (): void => {
@@ -758,6 +793,12 @@ function ConnectedSession({
   }, [tab, stopConversation]);
 
   const isError = session.phase === 'error' && !leaving;
+  const showLocalNetworkHelp = shouldSuggestLocalNetwork(
+    localNetworkPermission === 'denied' || localNetworkPermission === 'settingsRequired',
+    session.hasReachedReady,
+    session.localNetworkFailureCandidate,
+  );
+  const localNetworkHelp = showLocalNetworkHelp ? getLocalNetworkHelp(localNetworkPermission) : null;
   // Connecting overlay: only fires for the INITIAL bring-up. After
   // `hasReachedReady` flips, subsequent transient states (a
   // re-acquire after handoff, the conversation re-starting) keep
@@ -1537,19 +1578,20 @@ function ConnectedSession({
         {isError && !autoRecovering && (
           <FullScreenTransition>
             <SessionErrorView
-              message={session.errorMessage}
+              message={localNetworkHelp?.message ?? session.errorMessage}
               onBack={handleLeave}
+              retryLabel={localNetworkHelp?.canPrompt ? 'Allow Nearby devices' : undefined}
               // In-place retry, only when there was a working session to
               // restore (same gate as the auto-recover effect). Initial
               // bring-up failures keep Back as the single exit: with no
               // known-good state, "try again" would just replay the same
               // failure without new information.
               onRetry={
-                session.hasReachedReady
-                  ? () => {
-                      void session.recover();
-                    }
-                  : undefined
+                localNetworkHelp?.canPrompt
+                  ? () => void requestLocalNetworkAndRetry()
+                  : session.hasReachedReady
+                    ? () => void session.recover()
+                    : undefined
               }
             />
           </FullScreenTransition>

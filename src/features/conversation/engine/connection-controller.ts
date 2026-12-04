@@ -32,6 +32,7 @@
  *     delegating transport bits here.
  */
 
+import { isLocalNetworkFailureCandidate } from '@/features/robot-session/local-network-recovery';
 import type { ReachyMiniInstance, RobotInfo } from "@/features/robot-session/sdk-types";
 import { CENTRAL_SIGNALING_URL } from "@/shared/env";
 import { getPlatform } from "@/shared/platform";
@@ -85,7 +86,7 @@ export interface ConnectionControllerDeps {
    *  view (`wake` → `finalize` → null). */
   emitBringUpPhase: (phase: ConversationBringUpPhase | null) => void;
   /** Push a user-facing caption under the orb (null clears it). */
-  emitErrorMessage: (message: string | null) => void;
+  emitErrorMessage: (message: string | null, localNetworkFailureCandidate?: boolean) => void;
   /** Surface the daemon version resolved during bring-up (just before
    *  `live`). `null` on a timed-out / unsupported read. */
   emitDaemonVersion: (version: string | null) => void;
@@ -703,6 +704,7 @@ export function createConnectionController(
         detail,
         "The connection to your Reachy was lost and couldn't be restored automatically.",
       ),
+      isLocalNetworkFailureCandidate(err),
     );
     // A lost link must never stop the robot's conversation: it is
     // autonomous, and the in-place recovery re-follows it. Only the
