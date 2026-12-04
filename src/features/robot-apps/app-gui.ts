@@ -32,8 +32,14 @@ const DAEMON_PORT = 8000;
 /** A LAN daemon answers in tens of ms; a phone off the network never does. */
 export const PROBE_TIMEOUT_MS = 2_500;
 
-/** Hosts an app binds or names that only mean something on the robot. */
-const UNROUTABLE_HOSTS = new Set(['0.0.0.0', '127.0.0.1', 'localhost', '[::]', '[::1]']);
+/**
+ * An app serves its web UI on the host named in its `custom_app_url`.
+ * Wildcard hosts listen on every interface, Wi-Fi included: swap them for
+ * an address the phone can open. Loopback hosts listen on the robot alone,
+ * so nothing off the robot gets in.
+ */
+const WILDCARD_HOSTS = new Set(['0.0.0.0', '[::]']);
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -64,9 +70,12 @@ interface Candidate {
   source: CandidateSource;
 }
 
-/** True when the app serves a web UI at all. */
+/** True when the app serves a web UI that a phone on the LAN can reach. */
 export function hasAppGui(app: AppGuiUrls | null): boolean {
-  return Boolean(app && (app.customAppLanUrl || app.customAppUrl));
+  if (!app) return false;
+  if (app.customAppLanUrl) return true;
+  const declared = parseHttpUrl(app.customAppUrl);
+  return Boolean(declared && !LOOPBACK_HOSTS.has(declared.hostname));
 }
 
 function parseHttpUrl(url: string | null): URL | null {
@@ -80,13 +89,15 @@ function parseHttpUrl(url: string | null): URL | null {
 }
 
 /**
- * `url` with `host` in place of an address that only works on the robot.
- * A URL that already names a real host is returned unchanged.
+ * `url` with `host` in place of a wildcard address (`0.0.0.0`). `null` for
+ * a loopback address, which only answers on the robot. A URL that already
+ * names a real host is returned unchanged.
  */
 export function guiUrlOnHost(url: string | null, host: string): string | null {
   const parsed = parseHttpUrl(url);
   if (!parsed) return null;
-  if (UNROUTABLE_HOSTS.has(parsed.hostname)) parsed.hostname = host;
+  if (LOOPBACK_HOSTS.has(parsed.hostname)) return null;
+  if (WILDCARD_HOSTS.has(parsed.hostname)) parsed.hostname = host;
   return parsed.toString();
 }
 
@@ -103,7 +114,8 @@ export function isPrivateIpv4(value: string | null): value is string {
 export function appGuiCandidates(app: AppGuiUrls, hints: AppGuiHints): Candidate[] {
   const out: Candidate[] = [];
   const add = (host: string | null | undefined, source: CandidateSource) => {
-    if (host && !UNROUTABLE_HOSTS.has(host) && !out.some(c => c.host === host)) {
+    const usable = host && !WILDCARD_HOSTS.has(host) && !LOOPBACK_HOSTS.has(host);
+    if (usable && !out.some(c => c.host === host)) {
       out.push({ host, source });
     }
   };
@@ -149,8 +161,8 @@ export async function resolveAppGuiUrl(
   hints: AppGuiHints,
   probe: DaemonProbe = probeDaemon
 ): Promise<string | null> {
+  if (!hasAppGui(app)) return null;
   const declared = app.customAppUrl ?? app.customAppLanUrl;
-  if (!declared) return null;
   const candidates = appGuiCandidates(app, hints);
   const answers = await Promise.all(candidates.map(c => probe(c.host)));
   for (let i = 0; i < candidates.length; i += 1) {
