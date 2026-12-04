@@ -99,7 +99,7 @@ why, and what triggers it.
 | Microphone | `android.permission.RECORD_AUDIO`, `android.permission.MODIFY_AUDIO_SETTINGS` | Conversation WebRTC unlock + voice Spaces (`getUserMedia({audio})`) | **Yes** | `NSMicrophoneUsageDescription` |
 | Camera | `android.permission.CAMERA` | Vision / AR / barcode Spaces (`getUserMedia({video})`) | Yes (only if a Space uses it) | `NSCameraUsageDescription` |
 | ~~Location~~ | ~~`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`~~ | (removed 2026-06 — no Space surfaces geolocation today; the permission was an App Review red flag for a capability we don't use. Re-add if a Space genuinely needs `getCurrentPosition`.) | No | ~~`NSLocationWhenInUseUsageDescription`~~ |
-| Local network | (no explicit permission on Android) | Daemon HTTP on `robot:8000` | n/a | `NSLocalNetworkUsageDescription` + `NSAllowsLocalNetworking` |
+| Local network | `ACCESS_LOCAL_NETWORK`; `ACCESS_NETWORK_STATE` checks the active transport | Selecting a robot on Android 17+ when targeting API 37+ | Only for direct LAN access; an internet connection can still work without it | `NSLocalNetworkUsageDescription` + `NSAllowsLocalNetworking` |
 | Keep screen on | (no permission; `FLAG_KEEP_SCREEN_ON` window flag) | `tauri-plugin-keep-screen-on` during a live session | **Yes** (handled by plugin) | `UIApplication.isIdleTimerDisabled` |
 | Background audio | (foreground service or none; see § 6) | Keep WebRTC alive when screen locks | Decision needed | `UIBackgroundModes = audio` |
 | OAuth callback | (no permission; intent-filter on `reachymini://`) | HF sign-in via Chrome Custom Tabs | **Yes** (patched in CI today) | `ASWebAuthenticationSession` |
@@ -113,6 +113,7 @@ Notes:
   camera-using Spaces visible, you can defer it and the matching Data
   Safety entry. Microphone is non-negotiable (the core conversation
   feature needs it).
+- Android 17 asks for **Nearby devices** when connecting to a robot over Wi-Fi, not at app launch. If declined, try the connection first. After an initial network timeout, offer a retry with permission, or show the app Settings path when Android can no longer prompt. Skip the prompt on cellular-only connections.
 - Location was previously declared but removed (2026-06) because no
   shipping Space surfaces a geolocation feature; an unused
   runtime-permission prompt is an App Review / Play Console red flag.
@@ -163,6 +164,8 @@ permission-relevant lines shown):
           xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
