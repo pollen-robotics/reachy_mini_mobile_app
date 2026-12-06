@@ -96,7 +96,9 @@ export default function RobotAppSheet({
   // Offline (session down or re-dialing) counts as busy: a tap would only
   // fail on the closed data channel.
   const busy = pending !== null || jobRunning || !online;
-  const gui = useAppGui(installed, isLive, appGuiHints);
+  // The robot serves a JS app's page whether the app runs or not.
+  const guiUp = isLive || installed?.kind === 'js';
+  const gui = useAppGui(installed, guiUp, appGuiHints);
 
   const handleStart = () => {
     if (!name) return;
@@ -223,7 +225,7 @@ export default function RobotAppSheet({
                 </ActionButton>
               )}
 
-              {installed && !isLive && (
+              {installed && !isLive && installed.startable && (
                 <ActionButton
                   primary
                   icon={<PlayArrowRoundedIcon />}
@@ -235,8 +237,11 @@ export default function RobotAppSheet({
                 </ActionButton>
               )}
 
-              {installed && isLive && gui.state.status !== 'none' && (
-                <AppGuiAction gui={gui} starting={running.state === 'starting'} />
+              {installed && gui.state.status !== 'none' && (
+                <AppGuiAction
+                  gui={gui}
+                  starting={isLive && running.state === 'starting' && installed.kind !== 'js'}
+                />
               )}
 
               {installed && isLive && (
