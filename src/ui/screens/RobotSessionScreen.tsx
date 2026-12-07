@@ -660,9 +660,11 @@ function ConnectedSession({
   // Centralising it there means the same value is shared across
   // every consumer without any component having to fetch it locally.
 
-  // Power-off / back: drives `session.tearDown()` (gotoSleep + motors
-  // disabled + stopSession + disconnect) before navigating away. The
-  // screen renders the leaving view in the meantime.
+  // Power-off / back: drives `session.tearDown()` (stop any app running
+  // on the robot + gotoSleep + motors disabled + stopSession +
+  // disconnect) before navigating away. "Off" means off: the robot's
+  // startup trigger can start the app again. The screen renders the
+  // leaving view in the meantime.
   const [leaving, setLeaving] = useState(false);
   const leavingTriggeredRef = useRef(false);
   /** Where to go once torn down: the robot list, or the Bluetooth Wi-Fi flow. */

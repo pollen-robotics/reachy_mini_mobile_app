@@ -100,7 +100,7 @@ export interface ConvAppClient {
    * app (one the user launched from the Apps tab) or nothing at all.
    */
   stopConvApp(): Promise<void>;
-  /** Stops whatever holds the slot. Only for clearing a crashed app. */
+  /** Stops whatever holds the slot. Only for clearing a crashed app, and at power-off. */
   stopCurrentApp(): Promise<void>;
   installConvApp(): Promise<void>;
   /** The app the antennas start on wake-up (any app, not only this one), or `null`. */

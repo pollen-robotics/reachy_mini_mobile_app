@@ -149,7 +149,15 @@ stale central peer, and the libnice abort.
    A conversation the antennas started is already running when the phone
    connects: the phone attaches to it (no wake-up, no first-wake-up wizard, no
    settings push, see `onConnectionLive` and `ensureAppRunning`). If that
-   attach fails, leaving still plays the goto-sleep under the running app.
+   attach fails, leaving still stops the app before the goto-sleep.
+   Power-off and back stop whatever app runs, the startup app included
+   (`stopRunningApp` in `features/conv-app/app-slot.ts`), then wait for it to
+   exit before the goto-sleep. "Off" means off: the robot's startup trigger
+   can start the app again. A lost link stops nothing. Once `apps.stop` frees
+   the slot, the daemon's antenna watcher is armed during the phone's
+   goto-sleep: the antennas dropping when the motors switch off must not read
+   as a touch, which daemons with pollen-robotics/reachy_mini#1625 wait out.
+   Not yet checked on a robot.
 6. **Updates are always offered.** `apps.check_updates` is not exposed yet, so
    "Update" means "reinstall latest".
 7. **Daemon-version gate.** Daemons older than the relay (< 1.10) don't answer
