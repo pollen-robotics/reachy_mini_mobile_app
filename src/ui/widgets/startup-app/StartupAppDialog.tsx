@@ -84,7 +84,7 @@ function StartupAppForm({ app, startup, displayName, onClose }: StartupAppDialog
 
   return (
     <>
-      <DialogTitle sx={{ fontSize: TYPO.lg }}>Start {title} by itself</DialogTitle>
+      <DialogTitle sx={{ fontSize: TYPO.lg }}>Auto start {title}</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ fontSize: TYPO.body, mb: 1.5 }}>{today}</DialogContentText>
         {choosesTriggers ? (

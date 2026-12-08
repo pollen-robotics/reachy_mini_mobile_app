@@ -31,7 +31,7 @@ function Harness() {
     active: true,
     online: true,
   });
-  // The fake daemon has no startup app: the sheet hides "Start by itself".
+  // The fake daemon has no startup app: the sheet hides "Auto start".
   const startupApp = useStartupApp(getFakeRobot, true);
   return (
     <QueryClientProvider client={queryClient}>

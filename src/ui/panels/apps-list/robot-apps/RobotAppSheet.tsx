@@ -92,6 +92,7 @@ export default function RobotAppSheet({
   const { running, job, pending, support, online } = snapshot;
 
   const runsThis = name !== null && running.name === name;
+  const autoStarts = name !== null && startupApp.setting?.name === name;
   const isLive = runsThis && (running.state === 'running' || running.state === 'starting');
   const crashed = runsThis && running.state === 'error';
   const otherRunning =
@@ -166,8 +167,9 @@ export default function RobotAppSheet({
                     by {app.author}
                   </Typography>
                 )}
-                <Box sx={{ display: 'flex', mt: 0.5 }}>
+                <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5 }}>
                   <RunsOnChip runsOn="robot" />
+                  {autoStarts && <AutoStartChip />}
                 </Box>
               </Box>
               <StatusChip
@@ -282,9 +284,9 @@ export default function RobotAppSheet({
                     disabled={!online}
                     onClick={() => setStartupDialogOpen(true)}
                   >
-                    Start by itself
+                    Auto start
                   </ActionButton>
-                  {startupApp.setting.name === installed.name && (
+                  {autoStarts && (
                     <Typography
                       sx={{ fontSize: TYPO.xs, color: 'text.secondary', textAlign: 'center' }}
                     >
@@ -427,6 +429,32 @@ function AppGuiAction({ gui, starting }: { gui: AppGuiHandle; starting: boolean 
           {error}
         </Alert>
       )}
+    </Box>
+  );
+}
+
+/** Marks the app Reachy starts by itself, next to where it runs. */
+function AutoStartChip() {
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 0.4,
+        px: 0.75,
+        py: 0.15,
+        borderRadius: `${RADIUS.pill}px`,
+        bgcolor: 'primary.main',
+        color: 'primary.contrastText',
+        fontSize: TYPO.tiny,
+        fontWeight: FONT_WEIGHT.semibold,
+        whiteSpace: 'nowrap',
+        lineHeight: 1.4,
+      }}
+    >
+      <AutoModeRoundedIcon sx={{ fontSize: TYPO.sm }} aria-hidden />
+      Auto start
     </Box>
   );
 }

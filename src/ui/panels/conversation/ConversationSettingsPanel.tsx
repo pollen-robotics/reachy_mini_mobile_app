@@ -504,11 +504,11 @@ export function ConversationSettingsPanel({
                 <Row
                   as="button"
                   onClick={() => setStartupDialogOpen(true)}
-                  aria-label="Start by itself"
+                  aria-label="Auto start"
                 >
                   <Stack sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: TYPO.body, fontWeight: FONT_WEIGHT.medium }}>
-                      Start by itself
+                      Auto start
                     </Typography>
                     <Typography sx={{ fontSize: TYPO.xs, color: 'text.secondary', mt: 0.25 }}>
                       {startupApp.setting.name

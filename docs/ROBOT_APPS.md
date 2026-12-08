@@ -140,10 +140,11 @@ stale central peer, and the libnice abort.
    control-only. The conversation engine already stands down
    (`isAnotherAppDrivingRobot`); the other surfaces don't. Opening a JS app
    while a Python app runs should at least ask for confirmation.
-5. **Startup app.** Settings → "Start by itself" shows the app Reachy starts
+5. **Startup app.** Settings → "Auto start" shows the app Reachy starts
    by itself and what starts it (boot, antenna touch, or both), and changes
-   or turns it off; an installed app's sheet makes it that app ("Start by
-   itself", for apps that run on the robot). Both open
+   or turns it off. An installed app's sheet makes it that app ("Auto
+   start", for apps that run on the robot), and the sheet of the app that is
+   shows an "Auto start" badge. Both open
    `ui/widgets/startup-app/StartupAppDialog.tsx`, which reads the setting
    again on open; `apps.get_startup` / `apps.set_startup` in
    `features/conv-app/startup-app.ts`. Until someone chooses, a Wireless
