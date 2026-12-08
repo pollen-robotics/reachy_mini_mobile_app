@@ -156,8 +156,8 @@ stale central peer, and the libnice abort.
    can start the app again. A lost link stops nothing. Once `apps.stop` frees
    the slot, the daemon's antenna watcher is armed during the phone's
    goto-sleep: the antennas dropping when the motors switch off must not read
-   as a touch, which daemons with pollen-robotics/reachy_mini#1625 wait out.
-   Not yet checked on a robot.
+   as a touch, which daemons with pollen-robotics/reachy_mini#1625 wait out
+   (checked on a robot, 2026-12-08).
 6. **Updates are always offered.** `apps.check_updates` is not exposed yet, so
    "Update" means "reinstall latest".
 7. **Daemon-version gate.** Daemons older than the relay (< 1.10) don't answer
