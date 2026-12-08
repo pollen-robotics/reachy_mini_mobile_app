@@ -6,10 +6,15 @@
  * The slot is daemon-wide: it can hold another app, set from the desktop
  * app. The switch then reads off, says which app it would replace, and puts
  * that app back when turned off again.
+ *
+ * Turning it on also sets what starts the app to an antenna touch, as the
+ * switch says: the robot would otherwise keep the triggers of the app it
+ * held (one it starts at boot, say). The app handed back gets its own
+ * triggers back.
  */
 import { rpcErrorReason, type ReachyMiniInstance } from '@/features/robot-session/sdk-types';
 
-import { CONV_APP_NAME, createConvAppClient } from './client';
+import { CONV_APP_NAME, createConvAppClient, type StartupTrigger } from './client';
 
 export interface StartupAppState {
   /** `null` until read, and for good on a daemon without the verbs. */
@@ -65,6 +70,9 @@ export function createStartupAppController(
   let writes = 0;
   // The app this phone took the slot from, to hand it back on "off".
   let displaced: string | null = null;
+  let displacedTriggers: StartupTrigger[] | undefined;
+  // What starts the other app holding the slot, as last read.
+  let otherTriggers: StartupTrigger[] | undefined;
 
   const set = (patch: Partial<StartupAppState>) => {
     if (disposed) return;
@@ -79,10 +87,11 @@ export function createStartupAppController(
         const writesBefore = writes;
         try {
           if (!robot) throw new Error('no robot');
-          const name = await createConvAppClient(robot).getStartupApp();
+          const { name, triggers } = await createConvAppClient(robot).getStartupApp();
           if (writes !== writesBefore) return;
           const enabled = name === CONV_APP_NAME;
           if (!enabled) displaced = null;
+          otherTriggers = enabled ? undefined : triggers;
           set({ enabled, otherApp: enabled ? null : name });
           return;
         } catch (err) {
@@ -114,11 +123,15 @@ export function createStartupAppController(
       set({ enabled: next, otherApp: next ? null : displaced, busy: true, error: null });
       try {
         if (next) {
-          await client.setStartupApp(CONV_APP_NAME);
+          await client.setStartupApp(CONV_APP_NAME, ['antenna']);
           displaced = before.otherApp;
+          displacedTriggers = otherTriggers;
         } else {
           try {
-            await client.setStartupApp(displaced);
+            await client.setStartupApp(
+              displaced,
+              displaced === null ? undefined : displacedTriggers
+            );
           } catch (err) {
             // The app we displaced was removed meanwhile: just clear the slot.
             if (displaced === null || rpcErrorReason(err) !== 'not_installed') throw err;

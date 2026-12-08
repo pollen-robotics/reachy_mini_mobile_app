@@ -19,15 +19,24 @@ function rpcError(reason: string): Error {
   return Object.assign(new Error(reason), { reason });
 }
 
-/** A robot whose startup slot is `startup`; `fail` scripts the next answers. */
-function setup(startup: string | null) {
-  const robot = { startup, fail: [] as Array<Error | undefined> };
-  const rpcCall = vi.fn(async (method: string, params: { name?: string | null } = {}) => {
-    const failure = robot.fail.shift();
-    if (failure) throw failure;
-    if (method === 'apps.set_startup') robot.startup = params.name ?? null;
-    return { name: robot.startup };
-  });
+/**
+ * A robot whose startup slot is `startup`, started by `triggers` (absent: a
+ * daemon without triggers); `fail` scripts the next answers.
+ */
+function setup(startup: string | null, triggers?: string[]) {
+  const robot = { startup, triggers, fail: [] as Array<Error | undefined> };
+  const rpcCall = vi.fn(
+    async (method: string, params: { name?: string | null; triggers?: string[] } = {}) => {
+      const failure = robot.fail.shift();
+      if (failure) throw failure;
+      if (method === 'apps.set_startup') {
+        robot.startup = params.name ?? null;
+        // Like the daemon: no triggers keeps the current ones.
+        if (params.triggers) robot.triggers = params.triggers;
+      }
+      return { name: robot.startup, ...(robot.triggers ? { triggers: robot.triggers } : {}) };
+    }
+  );
   let state: StartupAppState = INITIAL_STARTUP_APP_STATE;
   const controller = createStartupAppController(
     () => ({ rpcCall }) as unknown as ReachyMiniInstance,
@@ -151,6 +160,29 @@ describe('another app in the startup slot', () => {
     await t.controller.toggle(false);
     expect(t.robot.startup).toBe('marionette');
     expect(t.state()).toMatchObject({ enabled: false, otherApp: 'marionette' });
+  });
+
+  it('starts the conversation on an antenna touch, and hands the other app its own triggers back', async () => {
+    const t = setup('marionette', ['boot']);
+    await t.controller.refresh();
+
+    await t.controller.toggle(true);
+    expect(t.robot).toMatchObject({ startup: CONV_APP_NAME, triggers: ['antenna'] });
+
+    await t.controller.toggle(false);
+    expect(t.robot).toMatchObject({ startup: 'marionette', triggers: ['boot'] });
+  });
+
+  it('sends no triggers back to a daemon without them', async () => {
+    const t = setup('marionette');
+    await t.controller.refresh();
+    await t.controller.toggle(true);
+    await t.controller.toggle(false);
+    expect(t.rpcCall).toHaveBeenLastCalledWith(
+      'apps.set_startup',
+      { name: 'marionette' },
+      expect.anything()
+    );
   });
 
   it('clears the slot when that app was removed meanwhile', async () => {
