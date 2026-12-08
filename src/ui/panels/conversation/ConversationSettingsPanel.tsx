@@ -510,7 +510,7 @@ export function ConversationSettingsPanel({
                     </Typography>
                     {startupApp.otherApp && (
                       <Typography sx={{ fontSize: TYPO.xs, color: 'text.secondary', mt: 0.5 }}>
-                        Replaces {startupApp.otherApp}, which the antennas start today.
+                        Replaces {startupApp.otherApp}, the robot&apos;s startup app today.
                       </Typography>
                     )}
                     {startupApp.error && (
