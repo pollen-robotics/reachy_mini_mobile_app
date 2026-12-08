@@ -23,6 +23,7 @@ import {
   LinearProgress,
   Typography,
 } from '@mui/material';
+import AutoModeRoundedIcon from '@mui/icons-material/AutoModeRounded';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -33,6 +34,8 @@ import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
 
 import type { AppEntry } from '@/features/apps/types';
+import { describeTriggers } from '@/features/conv-app/startup-app';
+import type { StartupAppHandle } from '@/features/conv-app/useStartupApp';
 import type { AppGuiHints } from '@/features/robot-apps/app-gui';
 import { hasSpaceId } from '@/features/robot-apps/catalog';
 import { crashSummary } from '@/features/robot-apps/crash';
@@ -44,6 +47,7 @@ import { openInAppBrowser } from '@/shared/tauri/inAppBrowser';
 import { useAndroidBack } from '@/shared/tauri/useAndroidBack';
 import { openExternalUrl } from '@/shared/tauri/openUrl';
 import { FONT_WEIGHT, LAYOUT, RADIUS, STATUS, TYPO } from '@/ui/design/tokens';
+import StartupAppDialog from '@/ui/widgets/startup-app/StartupAppDialog';
 
 import AppIcon from '../AppIcon';
 import RunsOnChip from '../RunsOnChip';
@@ -58,6 +62,8 @@ interface RobotAppSheetProps {
   robotApps: RobotAppsHandle;
   /** Where the robot is on the network, to open the app's web UI. */
   appGuiHints: AppGuiHints;
+  /** The app Reachy starts by itself, shared with Settings. */
+  startupApp: StartupAppHandle;
   /** User-facing name of an installed app, from its entry name. */
   displayName: (entryName: string) => string;
   onClose: () => void;
@@ -70,11 +76,13 @@ export default function RobotAppSheet({
   installed,
   robotApps,
   appGuiHints,
+  startupApp,
   displayName,
   onClose,
 }: RobotAppSheetProps) {
   const { snapshot, controller } = robotApps;
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [startupDialogOpen, setStartupDialogOpen] = useState(false);
   const [showFullLog, setShowFullLog] = useState(false);
 
   const open = app !== null;
@@ -266,6 +274,26 @@ export default function RobotAppSheet({
                 </Box>
               )}
 
+              {/* Only an app that runs on the robot can start by itself. */}
+              {installed && installed.startable && startupApp.setting !== null && (
+                <>
+                  <ActionButton
+                    icon={<AutoModeRoundedIcon />}
+                    disabled={!online}
+                    onClick={() => setStartupDialogOpen(true)}
+                  >
+                    Start by itself
+                  </ActionButton>
+                  {startupApp.setting.name === installed.name && (
+                    <Typography
+                      sx={{ fontSize: TYPO.xs, color: 'text.secondary', textAlign: 'center' }}
+                    >
+                      Starts {describeTriggers(startupApp.setting.triggers)}.
+                    </Typography>
+                  )}
+                </>
+              )}
+
               {installed && !isLive && support === 'supported' && (
                 <Box sx={{ display: 'flex', gap: 1 }}>
                   <ActionButton
@@ -305,6 +333,16 @@ export default function RobotAppSheet({
           </Box>
         )}
       </Drawer>
+
+      {installed && (
+        <StartupAppDialog
+          open={startupDialogOpen}
+          app={installed.name}
+          startup={startupApp}
+          displayName={displayName}
+          onClose={() => setStartupDialogOpen(false)}
+        />
+      )}
 
       <Dialog open={confirm !== null} onClose={() => setConfirm(null)}>
         <DialogTitle sx={{ fontSize: TYPO.lg }}>

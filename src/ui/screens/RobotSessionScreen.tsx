@@ -91,6 +91,7 @@ import {
 } from '@/features/auth/fetchRobotsFromCentral';
 import { ConversationPanel } from '@/ui/panels/conversation/ConversationPanel';
 import { getOtherRunningAppName, isConvAppRunning } from '@/features/conv-app/app-slot';
+import { useStartupApp } from '@/features/conv-app/useStartupApp';
 import { ConversationSettingsPanel } from '@/ui/panels/conversation/ConversationSettingsPanel';
 import { useRobotSession } from '@/features/robot-session/useRobotSession';
 import { renameRobot } from '@/features/robot-session/robot-name';
@@ -108,6 +109,7 @@ import {
 } from '@/features/nfc';
 import type { AppEntry } from '@/features/apps/types';
 import type { AppGuiHints } from '@/features/robot-apps/app-gui';
+import { displayNameFor } from '@/features/robot-apps/catalog';
 import { useRobotApps } from '@/features/robot-apps/useRobotApps';
 import { forgetRobot } from '@/features/auth/knownRobots';
 import AppIframeOverlay from '@/ui/panels/apps-list/AppIframeOverlay';
@@ -599,6 +601,12 @@ function ConnectedSession({
     active: tab === 'apps' && session.phase === 'live' && openedApp === null,
     online: session.phase === 'live' && openedApp === null,
   });
+  // The app Reachy starts by itself: one state for Settings and the Apps tab.
+  const startupApp = useStartupApp(session.getRobot, session.connectionState === 'live');
+  const appDisplayName = useCallback(
+    (name: string) => displayNameFor(name, robotApps.snapshot.installed, undefined),
+    [robotApps.snapshot.installed]
+  );
   // What the session knows of the robot's address, for opening a Python
   // app's web UI on the LAN (see `features/robot-apps/app-gui.ts`).
   const transportKind = session.webrtcTransport?.kind ?? null;
@@ -1169,6 +1177,7 @@ function ConnectedSession({
                 onOpen={setOpenedApp}
                 robotApps={robotApps}
                 appGuiHints={appGuiHints}
+                startupApp={startupApp}
               />
             </Box>
           )}
@@ -1439,8 +1448,8 @@ function ConnectedSession({
                 robotName={displayName}
                 renameRobot={handleRenameRobot}
                 signOutRobot={() => session.getRobot()?.signOut() ?? Promise.resolve(null)}
-                getRobot={session.getRobot}
-                robotLive={session.connectionState === 'live'}
+                startupApp={startupApp}
+                appDisplayName={appDisplayName}
                 onSignedOutRobot={() => {
                   // It left the account: don't keep it as an offline robot.
                   if (robotHardwareId) forgetRobot(username, robotHardwareId);

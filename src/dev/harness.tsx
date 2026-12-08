@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { Box, CssBaseline, ThemeProvider } from '@mui/material';
 import { QueryClientProvider } from '@tanstack/react-query';
 
+import { useStartupApp } from '@/features/conv-app/useStartupApp';
 import { useRobotApps } from '@/features/robot-apps/useRobotApps';
 import AppsTabView from '@/ui/panels/apps-list/AppsTabView';
 import { queryClient } from '@/queryClient';
@@ -30,6 +31,8 @@ function Harness() {
     active: true,
     online: true,
   });
+  // The fake daemon has no startup app: the sheet hides "Start by itself".
+  const startupApp = useStartupApp(getFakeRobot, true);
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider theme={lightTheme}>
@@ -50,6 +53,7 @@ function Harness() {
             onOpen={app => console.log('[harness] open', app.id)}
             robotApps={robotApps}
             appGuiHints={{ transport: null, robotName: null }}
+            startupApp={startupApp}
           />
         </Box>
       </ThemeProvider>

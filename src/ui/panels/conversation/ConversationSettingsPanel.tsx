@@ -50,15 +50,15 @@ import {
   useVisionEnabled,
 } from '@/features/conversation-settings';
 import { useRobotMemory } from '@/features/conv-app/memory-cache';
-import { useStartupApp } from '@/features/conv-app/useStartupApp';
+import { CONV_APP_NAME } from '@/features/conv-app/client';
+import { describeTriggers } from '@/features/conv-app/startup-app';
+import type { StartupAppHandle } from '@/features/conv-app/useStartupApp';
 import type { UseNfcReaderResult } from '@/features/nfc';
 import { useDaemonState } from '@/features/daemon-state';
-import {
-  MAX_ROBOT_NAME_LENGTH,
-  type ReachyMiniInstance,
-} from '@/features/robot-session/sdk-types';
+import { MAX_ROBOT_NAME_LENGTH } from '@/features/robot-session/sdk-types';
 import { OutlinedSwitch } from '@/ui/design/OutlinedSwitch';
 import AudioControlCard from '@/ui/widgets/audio-controls/AudioControlCard';
+import StartupAppDialog, { startupAppLabel } from '@/ui/widgets/startup-app/StartupAppDialog';
 import { FONT_WEIGHT, RADIUS, STATUS, TYPO } from '@/ui/design/tokens';
 
 import { NfcSettingsSection } from './NfcSettingsSection';
@@ -112,11 +112,11 @@ export interface ConversationSettingsPanelProps {
    *  them mid-talk would silently no-op; they are locked while live with
    *  a hint. Language, Audio and About stay usable. */
   conversationLive: boolean;
-  /** The live robot, to read and set the antenna start (`useStartupApp`). */
-  getRobot: () => ReachyMiniInstance | null;
-  /** Whether the link to the robot is up right now (not the sticky
-   *  `audioReady`): the antenna start is hidden while it is down. */
-  robotLive: boolean;
+  /** The app Reachy starts by itself (`useStartupApp`, shared with the
+   *  Apps tab); its `setting` is null while the link is down. */
+  startupApp: StartupAppHandle;
+  /** User-facing name of an installed app, from its entry name. */
+  appDisplayName: (name: string) => string;
 }
 
 export function ConversationSettingsPanel({
@@ -130,11 +130,11 @@ export function ConversationSettingsPanel({
   renameRobot,
   signOutRobot,
   onSignedOutRobot,
-  getRobot,
-  robotLive,
+  startupApp,
+  appDisplayName,
 }: ConversationSettingsPanelProps) {
   const theme = useTheme();
-  const startupApp = useStartupApp(getRobot, robotLive);
+  const [startupDialogOpen, setStartupDialogOpen] = useState(false);
   const activeLanguageId = useActiveLanguageId();
   const visionEnabled = useVisionEnabled();
   const memoryEnabled = useMemoryEnabled();
@@ -492,44 +492,42 @@ export function ConversationSettingsPanel({
             </Card>
           </Section>
 
-          {/* WITHOUT THE PHONE: the daemon's startup app. Applied live on the
-              robot, so not locked while a conversation runs; hidden on a
-              daemon that cannot read it over the data channel, and while
-              the link is down. The slot is daemon-wide, so say which other
-              app turning this on would replace. */}
-          {startupApp.enabled !== null && (
+          {/* WITHOUT THE PHONE: the app Reachy starts by itself (the daemon's
+              startup app) and what starts it. Applied live on the robot, so
+              not locked while a conversation runs; hidden on a daemon that
+              cannot read it over the data channel, and while the link is
+              down. The row opens the dialog for the app set today, or the
+              conversation when nothing is; an app's own sheet sets another. */}
+          {startupApp.setting !== null && (
             <Section label="Without the phone">
               <Card>
-                <Row divider={false}>
+                <Row
+                  as="button"
+                  onClick={() => setStartupDialogOpen(true)}
+                  aria-label="Start by itself"
+                >
                   <Stack sx={{ flex: 1, minWidth: 0 }}>
                     <Typography sx={{ fontSize: TYPO.body, fontWeight: FONT_WEIGHT.medium }}>
-                      Talk when the antennas are touched
+                      Start by itself
                     </Typography>
                     <Typography sx={{ fontSize: TYPO.xs, color: 'text.secondary', mt: 0.25 }}>
-                      Touch Reachy&apos;s antennas while it sleeps to wake it up and start talking.
+                      {startupApp.setting.name
+                        ? `${startupAppLabel(startupApp.setting.name, appDisplayName)} starts ${describeTriggers(startupApp.setting.triggers)}.`
+                        : 'Nothing starts by itself.'}
                     </Typography>
-                    {startupApp.otherApp && (
-                      <Typography sx={{ fontSize: TYPO.xs, color: 'text.secondary', mt: 0.5 }}>
-                        Replaces {startupApp.otherApp}, the robot&apos;s startup app today.
-                      </Typography>
-                    )}
-                    {startupApp.error && (
-                      <Typography
-                        role="alert"
-                        sx={{ fontSize: TYPO.xs, color: 'error.main', lineHeight: 1.4, mt: 0.5 }}
-                      >
-                        {startupApp.error}
-                      </Typography>
-                    )}
                   </Stack>
-                  <OutlinedSwitch
-                    checked={startupApp.enabled}
-                    disabled={startupApp.busy}
-                    onChange={(_, checked) => startupApp.setStartup(checked)}
-                    slotProps={{ input: { 'aria-label': 'Talk when the antennas are touched' } }}
+                  <ChevronRightRoundedIcon
+                    sx={{ fontSize: TYPO.xl, color: 'primary.main', flexShrink: 0 }}
                   />
                 </Row>
               </Card>
+              <StartupAppDialog
+                open={startupDialogOpen}
+                app={startupApp.setting.name ?? CONV_APP_NAME}
+                startup={startupApp}
+                displayName={appDisplayName}
+                onClose={() => setStartupDialogOpen(false)}
+              />
             </Section>
           )}
 

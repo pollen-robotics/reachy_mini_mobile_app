@@ -1,35 +1,41 @@
 /**
- * Whether touching Reachy's antennas while it sleeps starts the conversation
- * app, with no phone involved. The daemon owns the setting (its "startup
- * app", `apps.get_startup` / `apps.set_startup`); the phone only flips it.
+ * The app Reachy starts by itself, with no phone, and what starts it: Reachy
+ * starting up, a touch on its antennas, or both. The daemon owns the setting
+ * (its "startup app", `apps.get_startup` / `apps.set_startup`); the phone
+ * reads it and saves the owner's choice. Until someone chooses, a Wireless
+ * robot starts the conversation app on an antenna touch.
  *
- * The slot is daemon-wide: it can hold another app, set from the desktop
- * app. The switch then reads off, says which app it would replace, and puts
- * that app back when turned off again.
- *
- * Turning it on also sets what starts the app to an antenna touch, as the
- * switch says: the robot would otherwise keep the triggers of the app it
- * held (one it starts at boot, say). The app handed back gets its own
- * triggers back.
+ * Daemons before 1.16 have no triggers: the antennas start the app, and the
+ * phone sends none.
  */
 import { rpcErrorReason, type ReachyMiniInstance } from '@/features/robot-session/sdk-types';
 
 import { CONV_APP_NAME, createConvAppClient, type StartupTrigger } from './client';
 
+/** The triggers the phone offers, in the order it shows them. */
+export const OFFERED_TRIGGERS: readonly StartupTrigger[] = ['boot', 'antenna'];
+
+export interface StartupSetting {
+  /** `null`: nothing starts by itself. */
+  name: string | null;
+  /** What starts it: `['antenna']` on a daemon without triggers. */
+  triggers: StartupTrigger[];
+}
+
 export interface StartupAppState {
   /** `null` until read, and for good on a daemon without the verbs. */
-  enabled: boolean | null;
-  /** Another app holding the slot, which turning the switch on replaces. */
-  otherApp: string | null;
-  /** A change is on its way to the robot; the switch is locked meanwhile. */
+  setting: StartupSetting | null;
+  /** The daemon takes triggers; older ones start the app on an antenna touch only. */
+  choosesTriggers: boolean;
+  /** A change is on its way to the robot. */
   busy: boolean;
   /** Why the last change did not land, as a sentence for the UI. */
   error: string | null;
 }
 
 export const INITIAL_STARTUP_APP_STATE: StartupAppState = {
-  enabled: null,
-  otherApp: null,
+  setting: null,
+  choosesTriggers: false,
   busy: false,
   error: null,
 };
@@ -40,10 +46,12 @@ export const STARTUP_READ_RETRY_MS = 1_500;
 
 const NOT_CONNECTED = 'Reachy is not connected. Wait for it to come back, then retry.';
 
-function describeError(err: unknown): string {
+function describeError(err: unknown, name: string | null): string {
   switch (rpcErrorReason(err)) {
     case 'not_installed':
-      return 'The conversation app is not installed on Reachy yet. Start a conversation from the phone once, then retry.';
+      return name === CONV_APP_NAME
+        ? 'The conversation app is not installed on Reachy yet. Start a conversation from the phone once, then retry.'
+        : 'This app is no longer installed on Reachy.';
     case undefined:
       return "Reachy didn't answer. Check it is still connected, then retry.";
     default:
@@ -51,10 +59,19 @@ function describeError(err: unknown): string {
   }
 }
 
+/** "when Reachy starts and when its antennas are touched", for a sentence. */
+export function describeTriggers(triggers: readonly StartupTrigger[]): string {
+  const parts = OFFERED_TRIGGERS.filter(t => triggers.includes(t)).map(t =>
+    t === 'boot' ? 'when Reachy starts' : 'when its antennas are touched'
+  );
+  return parts.length > 0 ? parts.join(' and ') : 'on its wake word';
+}
+
 export interface StartupAppController {
-  /** Reads the setting off the robot. Call when the link comes up. */
+  /** Reads the setting off the robot: when the link comes up, and before a change. */
   refresh(): Promise<void>;
-  toggle(next: boolean): Promise<void>;
+  /** Saves `name` (`null`: nothing) with `triggers`; resolves whether it landed. */
+  save(name: string | null, triggers: StartupTrigger[]): Promise<boolean>;
   /** Stops every pending read and write from reporting. */
   dispose(): void;
 }
@@ -68,11 +85,6 @@ export function createStartupAppController(
   let disposed = false;
   // Bumped by every write, so a read that was in flight cannot overwrite it.
   let writes = 0;
-  // The app this phone took the slot from, to hand it back on "off".
-  let displaced: string | null = null;
-  let displacedTriggers: StartupTrigger[] | undefined;
-  // What starts the other app holding the slot, as last read.
-  let otherTriggers: StartupTrigger[] | undefined;
 
   const set = (patch: Partial<StartupAppState>) => {
     if (disposed) return;
@@ -89,10 +101,10 @@ export function createStartupAppController(
           if (!robot) throw new Error('no robot');
           const { name, triggers } = await createConvAppClient(robot).getStartupApp();
           if (writes !== writesBefore) return;
-          const enabled = name === CONV_APP_NAME;
-          if (!enabled) displaced = null;
-          otherTriggers = enabled ? undefined : triggers;
-          set({ enabled, otherApp: enabled ? null : name });
+          set({
+            setting: { name, triggers: triggers ?? ['antenna'] },
+            choosesTriggers: triggers !== undefined,
+          });
           return;
         } catch (err) {
           // A reason means the robot answered: it has no such verb. Without
@@ -110,40 +122,27 @@ export function createStartupAppController(
       }
     },
 
-    async toggle(next) {
-      if (state.enabled === null || state.busy || state.enabled === next) return;
+    async save(name, triggers) {
+      if (state.setting === null || state.busy) return false;
       const robot = getRobot();
       if (!robot) {
         set({ error: NOT_CONNECTED });
-        return;
+        return false;
       }
-      const client = createConvAppClient(robot);
-      const before = { enabled: state.enabled, otherApp: state.otherApp };
+      const sent = state.choosesTriggers ? triggers : undefined;
       writes++;
-      set({ enabled: next, otherApp: next ? null : displaced, busy: true, error: null });
+      set({ busy: true, error: null });
       try {
-        if (next) {
-          await client.setStartupApp(CONV_APP_NAME, ['antenna']);
-          displaced = before.otherApp;
-          displacedTriggers = otherTriggers;
-        } else {
-          try {
-            await client.setStartupApp(
-              displaced,
-              displaced === null ? undefined : displacedTriggers
-            );
-          } catch (err) {
-            // The app we displaced was removed meanwhile: just clear the slot.
-            if (displaced === null || rpcErrorReason(err) !== 'not_installed') throw err;
-            await client.setStartupApp(null);
-            set({ otherApp: null });
-          }
-          displaced = null;
-        }
-        set({ busy: false });
+        await createConvAppClient(robot).setStartupApp(name, name === null ? undefined : sent);
+        set({
+          setting: { name, triggers: name !== null && sent ? sent : ['antenna'] },
+          busy: false,
+        });
+        return true;
       } catch (err) {
         console.warn('[startup-app] apps.set_startup failed:', err);
-        set({ ...before, busy: false, error: describeError(err) });
+        set({ busy: false, error: describeError(err, name) });
+        return false;
       }
     },
 
