@@ -24,6 +24,7 @@ import {
   Typography,
 } from '@mui/material';
 import AutoModeRoundedIcon from '@mui/icons-material/AutoModeRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -279,12 +280,14 @@ export default function RobotAppSheet({
               {/* Only an app that runs on the robot can start by itself. */}
               {installed && installed.startable && startupApp.setting !== null && (
                 <>
+                  {/* Says whether this app is the one; opens the dialog either
+                      way, to change its triggers or turn it off. */}
                   <ActionButton
-                    icon={<AutoModeRoundedIcon />}
+                    icon={autoStarts ? <CheckCircleRoundedIcon /> : <AutoModeRoundedIcon />}
                     disabled={!online}
                     onClick={() => setStartupDialogOpen(true)}
                   >
-                    Auto start
+                    {autoStarts ? 'Auto start: on' : 'Auto start'}
                   </ActionButton>
                   {autoStarts && (
                     <Typography
