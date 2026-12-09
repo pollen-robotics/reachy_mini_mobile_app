@@ -38,10 +38,8 @@ import { getPlatform } from "@/shared/platform";
 import {
   isAnotherAppDrivingRobot,
   isAnyAppDrivingRobot,
-  isConvAppRunning,
-  waitForConvAppExit,
+  stopRunningApp,
 } from "@/features/conv-app/app-slot";
-import { createConvAppClient } from "@/features/conv-app/client";
 import { unlockIosMicForWebRtc } from "../permissions/iosMicUnlock";
 import { applyAudioStartupConfig } from "./audio-startup-config";
 import { consumeTokenFromHash, whenReachyReady } from "@/features/robot-session/token-hash";
@@ -118,7 +116,8 @@ export interface ConnectionController {
   /** Open the SDK connection + drive straight through to a live
    *  session (the `authenticated → live` bring-up). */
   connect(): Promise<void>;
-  /** Full transport teardown: stop pipeline (no glide) + goto-sleep +
+  /** Full transport teardown: stop pipeline (no glide) + stop the app
+   *  running on the robot (not with `keepRobotApp`) + goto-sleep +
    *  stopSession. */
   teardown(opts?: { keepRobotApp?: boolean }): Promise<void>;
   /** Classify + surface a fatal error, flip the connection FSM to
@@ -633,33 +632,27 @@ export function createConnectionController(
     // startConversation cycle starts from a clean slate.
     session.setEstablished(false);
 
-    // The pipeline stop above only stops a conversation the phone is
-    // following. The robot can run one the phone is not following (an
-    // antenna touch while another tab was open, a recovery that has not
-    // re-attached yet), and the goto-sleep below would then put Reachy to
-    // sleep mid-conversation. A deliberate teardown leaves nothing
-    // running, so stop it here too. A lost link (`keepRobotApp`) never
-    // does: the robot's conversation is autonomous.
+    // A deliberate teardown (power-off, back) leaves nothing running on
+    // the robot: "off" means off. The pipeline stop above only stops a
+    // conversation the phone is following. The robot can also run one the
+    // phone is not following (an antenna touch while another tab was
+    // open, a recovery that has not re-attached yet), its startup app, or
+    // an app started from the Apps tab, and any of them would keep going
+    // with its motors cut by the goto-sleep below. The robot's startup
+    // trigger can start one again. Resolves once the app has exited, so
+    // the daemon's zero-pose reset cannot undo the sleep; bounded, never
+    // throws. A lost link (`keepRobotApp`) never stops anything: the
+    // robot's apps are autonomous.
     if (!opts.keepRobotApp && wasSessionEstablished && robot) {
-      if (await isConvAppRunning(robot)) {
-        await createConvAppClient(robot)
-          .stopConvApp()
-          .catch((err: unknown) => {
-            console.warn("[DIAG] teardown: stopping the robot's conversation failed:", err);
-          });
-      }
-      // The daemon returns the robot to its zero pose (motors on) once the
-      // app has exited, which can be after our stop call gave up (a stuck
-      // app is only force-killed at 20 s). Sleep after that, not before,
-      // or the reset undoes it and Reachy stays awake.
-      await waitForConvAppExit(robot, SESSION_TIMINGS.convAppExitWaitMs);
+      await stopRunningApp(robot, SESSION_TIMINGS.appExitWaitMs);
     }
 
     // Self-contained: play the goto-sleep trajectory + release motors
     // BEFORE we tear the WebRTC session. Sending the command after
     // `stopSession()` would race the data channel close.
     // Same reasoning as the bring-up wake: the goodbye trajectory is ours to
-    // play only when nothing else is driving.
+    // play only when nothing else is driving (an app the stop above could
+    // not stop, or a lost link that never asked).
     if (wasSessionEstablished && robot && !(await isAnotherAppDrivingRobot(robot))) {
       // `session.sleepAndDisable()` plays the goto-sleep trajectory,
       // hard-bounded by a JS timeout, then forces motor mode to

@@ -56,7 +56,8 @@ describe('app lifecycle', () => {
 
   it('reads and sets the daemon startup app by name', async () => {
     const { client, rpcCall } = robotReturning({ name: CONV_APP_NAME });
-    expect(await client.getStartupApp()).toBe(CONV_APP_NAME);
+    // A daemon without triggers answers with the name only.
+    expect(await client.getStartupApp()).toEqual({ name: CONV_APP_NAME });
     expect(rpcCall).toHaveBeenCalledWith('apps.get_startup', {}, { timeoutMs: 15_000 });
 
     await client.setStartupApp(CONV_APP_NAME);
@@ -69,7 +70,19 @@ describe('app lifecycle', () => {
     expect(rpcCall).toHaveBeenCalledWith('apps.set_startup', { name: null }, { timeoutMs: 15_000 });
 
     rpcCall.mockResolvedValueOnce({ name: null });
-    expect(await client.getStartupApp()).toBeNull();
+    expect(await client.getStartupApp()).toEqual({ name: null });
+  });
+
+  it('reads and sets what starts the startup app', async () => {
+    const { client, rpcCall } = robotReturning({ name: 'marionette', triggers: ['boot'] });
+    expect(await client.getStartupApp()).toEqual({ name: 'marionette', triggers: ['boot'] });
+
+    await client.setStartupApp(CONV_APP_NAME, ['antenna']);
+    expect(rpcCall).toHaveBeenCalledWith(
+      'apps.set_startup',
+      { name: CONV_APP_NAME, triggers: ['antenna'] },
+      { timeoutMs: 15_000 }
+    );
   });
 });
 

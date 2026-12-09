@@ -73,6 +73,31 @@ describe('reads', () => {
     expect(s.running).toEqual({ state: 'running', name: 'marionette', error: null });
   });
 
+  it('tells JS apps, whose page is always served, from Python apps', async () => {
+    const js = { custom_app_url: 'http://0.0.0.0:8100/', kind: 'js' };
+    const { robot } = fakeRobot({
+      'apps.list_installed': {
+        apps: [
+          { name: 'page', ...js, robot: null },
+          { name: 'module', ...js, robot: { entry: 'robot.js' } },
+          { name: 'py', kind: 'python' },
+          { name: 'old' },
+        ],
+      },
+      'apps.status': { state: 'idle', info: null },
+    });
+    const c = new RobotAppsController({ getRobot: () => robot });
+    await c.refresh();
+
+    const apps = c.getSnapshot().installed?.map(a => [a.name, a.kind, a.startable]);
+    expect(apps).toEqual([
+      ['page', 'js', false],
+      ['module', 'js', true],
+      ['py', 'python', true],
+      ['old', 'python', true],
+    ]);
+  });
+
   it('flags a daemon without the management verbs', async () => {
     const { robot } = fakeRobot({
       'apps.list_installed': rpcError('method_not_found'),

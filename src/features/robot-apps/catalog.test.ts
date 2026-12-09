@@ -51,6 +51,8 @@ describe('findInstalled', () => {
     private: false,
     customAppUrl: null,
     customAppLanUrl: null,
+    kind: 'python',
+    startable: true,
     ...over,
   });
 
@@ -81,6 +83,8 @@ describe('orphans (running, but missing from the installed list)', () => {
     private: false,
     customAppUrl: null,
     customAppLanUrl: null,
+    kind: 'python',
+    startable: true,
   };
 
   it('reports the app holding the slot when the list lacks it', () => {

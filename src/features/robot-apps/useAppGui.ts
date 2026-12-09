@@ -1,6 +1,6 @@
 /**
- * React binding of `resolveAppGuiUrl`: finds, while an app runs, the URL
- * that opens its web UI from this phone.
+ * React binding of `resolveAppGuiUrl`: finds, while an app's web UI is up,
+ * the URL that opens it from this phone.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -8,7 +8,7 @@ import { type AppGuiHints, hasAppGui, resolveAppGuiUrl } from './app-gui';
 import type { InstalledRobotApp } from './types';
 
 export type AppGuiState =
-  /** The app serves no web UI, or isn't running. */
+  /** The app serves no web UI, or it isn't up. */
   | { status: 'none' }
   /** Looking for the robot on this phone's network. */
   | { status: 'checking' }
@@ -22,12 +22,16 @@ export interface AppGuiHandle {
   retry: () => void;
 }
 
+/**
+ * `up`: the web UI is served. A Python app's while it runs; an installed JS
+ * app's page always, as the robot serves it.
+ */
 export function useAppGui(
   app: InstalledRobotApp | null,
-  running: boolean,
+  up: boolean,
   { transport, robotName }: AppGuiHints
 ): AppGuiHandle {
-  const enabled = running && hasAppGui(app);
+  const enabled = up && hasAppGui(app);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; url: string | null } | null>(null);
 

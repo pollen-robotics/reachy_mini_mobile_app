@@ -139,6 +139,8 @@ export function orphanRunningApp(
     private: false,
     customAppUrl: null,
     customAppLanUrl: null,
+    kind: 'python',
+    startable: true,
   };
 }
 

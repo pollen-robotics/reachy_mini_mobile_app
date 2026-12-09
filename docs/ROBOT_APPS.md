@@ -140,16 +140,31 @@ stale central peer, and the libnice abort.
    control-only. The conversation engine already stands down
    (`isAnotherAppDrivingRobot`); the other surfaces don't. Opening a JS app
    while a Python app runs should at least ask for confirmation.
-5. **Startup app.** The phone only sets or clears the conversation app as the
-   startup app (Settings → "Without the phone", `apps.get_startup` /
-   `apps.set_startup`, see `features/conv-app/startup-app.ts`); picking
-   another app is still desktop-only. A daemon with those verbs clears the
+5. **Startup app.** Settings → "Auto start" shows the app Reachy starts
+   by itself and what starts it (boot, antenna touch, or both), and changes
+   or turns it off. An installed app's sheet makes it that app ("Auto
+   start", for apps that run on the robot), and the sheet of the app that is
+   shows an "Auto start" badge. Both open
+   `ui/widgets/startup-app/StartupAppDialog.tsx`, which reads the setting
+   again on open; `apps.get_startup` / `apps.set_startup` in
+   `features/conv-app/startup-app.ts`. Until someone chooses, a Wireless
+   daemon with pollen-robotics/reachy_mini#1625 starts the conversation app
+   on an antenna touch; older daemons take no triggers (antenna only), and
+   the dialog offers none. A daemon with those verbs clears the
    startup app itself when that app is removed; `startup_app` is only refused
    when the relay has no daemon to disarm the antenna watcher.
    A conversation the antennas started is already running when the phone
    connects: the phone attaches to it (no wake-up, no first-wake-up wizard, no
    settings push, see `onConnectionLive` and `ensureAppRunning`). If that
-   attach fails, leaving still plays the goto-sleep under the running app.
+   attach fails, leaving still stops the app before the goto-sleep.
+   Power-off and back stop whatever app runs, the startup app included
+   (`stopRunningApp` in `features/conv-app/app-slot.ts`), then wait for it to
+   exit before the goto-sleep. "Off" means off: the robot's startup trigger
+   can start the app again. A lost link stops nothing. Once `apps.stop` frees
+   the slot, the daemon's antenna watcher is armed during the phone's
+   goto-sleep: the antennas dropping when the motors switch off must not read
+   as a touch, which daemons with pollen-robotics/reachy_mini#1625 wait out
+   (checked on a robot, 2026-12-08).
 6. **Updates are always offered.** `apps.check_updates` is not exposed yet, so
    "Update" means "reinstall latest".
 7. **Daemon-version gate.** Daemons older than the relay (< 1.10) don't answer

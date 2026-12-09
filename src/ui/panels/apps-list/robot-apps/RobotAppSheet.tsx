@@ -23,6 +23,8 @@ import {
   LinearProgress,
   Typography,
 } from '@mui/material';
+import AutoModeRoundedIcon from '@mui/icons-material/AutoModeRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
@@ -33,6 +35,8 @@ import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRounded';
 
 import type { AppEntry } from '@/features/apps/types';
+import { describeTriggers } from '@/features/conv-app/startup-app';
+import type { StartupAppHandle } from '@/features/conv-app/useStartupApp';
 import type { AppGuiHints } from '@/features/robot-apps/app-gui';
 import { hasSpaceId } from '@/features/robot-apps/catalog';
 import { crashSummary } from '@/features/robot-apps/crash';
@@ -44,6 +48,7 @@ import { openInAppBrowser } from '@/shared/tauri/inAppBrowser';
 import { useAndroidBack } from '@/shared/tauri/useAndroidBack';
 import { openExternalUrl } from '@/shared/tauri/openUrl';
 import { FONT_WEIGHT, LAYOUT, RADIUS, STATUS, TYPO } from '@/ui/design/tokens';
+import StartupAppDialog from '@/ui/widgets/startup-app/StartupAppDialog';
 
 import AppIcon from '../AppIcon';
 import RunsOnChip from '../RunsOnChip';
@@ -58,6 +63,8 @@ interface RobotAppSheetProps {
   robotApps: RobotAppsHandle;
   /** Where the robot is on the network, to open the app's web UI. */
   appGuiHints: AppGuiHints;
+  /** The app Reachy starts by itself, shared with Settings. */
+  startupApp: StartupAppHandle;
   /** User-facing name of an installed app, from its entry name. */
   displayName: (entryName: string) => string;
   onClose: () => void;
@@ -70,11 +77,13 @@ export default function RobotAppSheet({
   installed,
   robotApps,
   appGuiHints,
+  startupApp,
   displayName,
   onClose,
 }: RobotAppSheetProps) {
   const { snapshot, controller } = robotApps;
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [startupDialogOpen, setStartupDialogOpen] = useState(false);
   const [showFullLog, setShowFullLog] = useState(false);
 
   const open = app !== null;
@@ -84,6 +93,7 @@ export default function RobotAppSheet({
   const { running, job, pending, support, online } = snapshot;
 
   const runsThis = name !== null && running.name === name;
+  const autoStarts = name !== null && startupApp.setting?.name === name;
   const isLive = runsThis && (running.state === 'running' || running.state === 'starting');
   const crashed = runsThis && running.state === 'error';
   const otherRunning =
@@ -96,7 +106,9 @@ export default function RobotAppSheet({
   // Offline (session down or re-dialing) counts as busy: a tap would only
   // fail on the closed data channel.
   const busy = pending !== null || jobRunning || !online;
-  const gui = useAppGui(installed, isLive, appGuiHints);
+  // The robot serves a JS app's page whether the app runs or not.
+  const guiUp = isLive || installed?.kind === 'js';
+  const gui = useAppGui(installed, guiUp, appGuiHints);
 
   const handleStart = () => {
     if (!name) return;
@@ -156,8 +168,9 @@ export default function RobotAppSheet({
                     by {app.author}
                   </Typography>
                 )}
-                <Box sx={{ display: 'flex', mt: 0.5 }}>
+                <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5 }}>
                   <RunsOnChip runsOn="robot" />
+                  {autoStarts && <AutoStartChip />}
                 </Box>
               </Box>
               <StatusChip
@@ -223,7 +236,7 @@ export default function RobotAppSheet({
                 </ActionButton>
               )}
 
-              {installed && !isLive && (
+              {installed && !isLive && installed.startable && (
                 <ActionButton
                   primary
                   icon={<PlayArrowRoundedIcon />}
@@ -235,8 +248,11 @@ export default function RobotAppSheet({
                 </ActionButton>
               )}
 
-              {installed && isLive && gui.state.status !== 'none' && (
-                <AppGuiAction gui={gui} starting={running.state === 'starting'} />
+              {installed && gui.state.status !== 'none' && (
+                <AppGuiAction
+                  gui={gui}
+                  starting={isLive && running.state === 'starting' && installed.kind !== 'js'}
+                />
               )}
 
               {installed && isLive && (
@@ -259,6 +275,28 @@ export default function RobotAppSheet({
                     Restart
                   </ActionButton>
                 </Box>
+              )}
+
+              {/* Only an app that runs on the robot can start by itself. */}
+              {installed && installed.startable && startupApp.setting !== null && (
+                <>
+                  {/* Says whether this app is the one; opens the dialog either
+                      way, to change its triggers or turn it off. */}
+                  <ActionButton
+                    icon={autoStarts ? <CheckCircleRoundedIcon /> : <AutoModeRoundedIcon />}
+                    disabled={!online}
+                    onClick={() => setStartupDialogOpen(true)}
+                  >
+                    {autoStarts ? 'Auto start: on' : 'Auto start'}
+                  </ActionButton>
+                  {autoStarts && (
+                    <Typography
+                      sx={{ fontSize: TYPO.xs, color: 'text.secondary', textAlign: 'center' }}
+                    >
+                      Starts {describeTriggers(startupApp.setting.triggers)}.
+                    </Typography>
+                  )}
+                </>
               )}
 
               {installed && !isLive && support === 'supported' && (
@@ -300,6 +338,16 @@ export default function RobotAppSheet({
           </Box>
         )}
       </Drawer>
+
+      {installed && (
+        <StartupAppDialog
+          open={startupDialogOpen}
+          app={installed.name}
+          startup={startupApp}
+          displayName={displayName}
+          onClose={() => setStartupDialogOpen(false)}
+        />
+      )}
 
       <Dialog open={confirm !== null} onClose={() => setConfirm(null)}>
         <DialogTitle sx={{ fontSize: TYPO.lg }}>
@@ -384,6 +432,32 @@ function AppGuiAction({ gui, starting }: { gui: AppGuiHandle; starting: boolean 
           {error}
         </Alert>
       )}
+    </Box>
+  );
+}
+
+/** Marks the app Reachy starts by itself, next to where it runs. */
+function AutoStartChip() {
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 0.4,
+        px: 0.75,
+        py: 0.15,
+        borderRadius: `${RADIUS.pill}px`,
+        bgcolor: 'primary.main',
+        color: 'primary.contrastText',
+        fontSize: TYPO.tiny,
+        fontWeight: FONT_WEIGHT.semibold,
+        whiteSpace: 'nowrap',
+        lineHeight: 1.4,
+      }}
+    >
+      <AutoModeRoundedIcon sx={{ fontSize: TYPO.sm }} aria-hidden />
+      Auto start
     </Box>
   );
 }

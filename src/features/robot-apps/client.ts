@@ -82,6 +82,10 @@ interface WireInstalled {
   private?: boolean;
   custom_app_url?: string | null;
   custom_app_lan_url?: string | null;
+  /** Older daemons send neither: their apps are all Python apps. */
+  kind?: 'python' | 'js';
+  /** A JS app's robot section; null for a page only. */
+  robot?: unknown;
 }
 
 const RUN_STATES: readonly RobotAppRunState[] = [
@@ -113,6 +117,8 @@ function parseInstalled(wire: WireInstalled): InstalledRobotApp {
     private: wire.private === true,
     customAppUrl: wire.custom_app_url ?? null,
     customAppLanUrl: wire.custom_app_lan_url ?? null,
+    kind: wire.kind === 'js' ? 'js' : 'python',
+    startable: wire.kind !== 'js' || (wire.robot !== null && wire.robot !== undefined),
   };
 }
 
