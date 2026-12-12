@@ -55,6 +55,7 @@ export interface RobotIdentity {
 export interface SetupError {
   code:
     | 'permission-denied'
+    | 'local-network-permission'
     | 'connect-failed'
     | 'wrong-pin'
     | 'wifi-scan-failed'

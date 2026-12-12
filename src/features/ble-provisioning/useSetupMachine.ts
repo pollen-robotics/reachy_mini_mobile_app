@@ -65,10 +65,12 @@ import {
   type WifiStatus,
 } from './protocol';
 import { SKIP_DAEMON_UPDATE } from '@/shared/env';
+import { getPlatform } from '@/shared/platform';
 import { openExternalUrl } from '@/shared/tauri/openUrl';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 
 import { ensureDaemonRunning } from './ensureDaemonRunning';
+import { createSetupLanPermissionRequest, setupLanPermissionMessage } from './setupLanPermission';
 import { RobotUpdateUnconfirmedError, type RobotUpdateProgress, updateRobot } from './robotUpdate';
 import type { RobotIdentity, SetupError, SetupPhase, SetupResult } from './types';
 import { updateCheck, updateInfo, updateStart } from './updateProtocol';
@@ -272,6 +274,7 @@ export interface SetupMachine {
    *  phone reached the daemon at that IP (genuinely same network), `false`
    *  when the request failed, `null` while unknown / still checking. */
   robotReachable: boolean | null;
+  checkingRobotReachability: boolean;
   /** SSID the robot is CONFIRMED to be connected to (fast-path detection or a
    *  successful join), as opposed to `selectedSsid` which is merely the last
    *  network the user tapped. Lets the pick view mark the current network and
@@ -325,6 +328,8 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
   const [robotLanIp, setRobotLanIp] = useState<string | null>(null);
   const [resolvingIp, setResolvingIp] = useState(false);
   const [robotReachable, setRobotReachable] = useState<boolean | null>(null);
+  const [checkingRobotReachability, setCheckingRobotReachability] = useState(false);
+  const [requestSetupLanPermission] = useState(createSetupLanPermissionRequest);
   // Confirmed connection (fast path / successful join). Mirrored in a ref so
   // `goBack` - a dep-less callback - can route on it without a stale closure.
   const [connectedSsid, setConnectedSsid] = useState<string | null>(null);
@@ -625,13 +630,11 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
     [],
   );
 
-  // Record the robot's LAN IP and fire the phone→robot HTTP probe in the
-  // background (it doesn't touch the BLE channel): upgrades the UI badge from
-  // "IP found" to "reachable" - the genuine same-network signal - without
-  // blocking the flow.
-  const adoptRobotIp = useCallback((ip: string) => {
-    robotIpRef.current = ip;
-    setRobotLanIp(ip);
+  // The probe upgrades the badge from 'IP found' to 'reachable'. On Android,
+  // only launch it after the local-network permission gate has resolved.
+  const checkRobotReachable = useCallback((ip: string) => {
+    setRobotReachable(null);
+    setCheckingRobotReachability(true);
     void (async () => {
       const ok = await probeRobotReachable(ip);
       // Keyed to the IP, NOT the runId: navigation actions (Continue,
@@ -640,9 +643,38 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
       // stuck on "checking" even though the robot answered. Stale
       // sessions are covered by the IP key instead: reset() nulls
       // robotIpRef and a new resolve overwrites it.
-      if (mountedRef.current && robotIpRef.current === ip) setRobotReachable(ok);
+      if (mountedRef.current && robotIpRef.current === ip) {
+        setRobotReachable(ok);
+        setCheckingRobotReachability(false);
+      }
     })();
   }, []);
+
+  const adoptRobotIp = useCallback((ip: string) => {
+    robotIpRef.current = ip;
+    setRobotLanIp(ip);
+    setRobotReachable(null);
+    setCheckingRobotReachability(false);
+    if (getPlatform() !== 'android') checkRobotReachable(ip);
+  }, [checkRobotReachable]);
+
+  const prepareSetupLan = useCallback(async (
+    runId: number,
+    recoverPhase: 'wifi-already-connected' | 'linking-account',
+  ): Promise<boolean> => {
+    const stale = () => runId !== runIdRef.current || !mountedRef.current;
+    if (stale()) return false;
+    if (getPlatform() !== 'android') return true;
+    const status = await requestSetupLanPermission();
+    if (stale()) return false;
+    const message = setupLanPermissionMessage(status);
+    if (message) {
+      setError({ code: 'local-network-permission', message, recoverPhase });
+      setPhase('error');
+      return false;
+    }
+    return true;
+  }, [requestSetupLanPermission]);
 
   // Poll the BLE NETWORK_STATUS characteristic until the robot reports a LAN
   // IP (or `timeoutMs` elapses). The characteristic refreshes on a ~10 s tick
@@ -654,6 +686,7 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
     const seq = (ipResolveSeqRef.current += 1);
     setResolvingIp(true);
     setRobotReachable(null);
+    setCheckingRobotReachability(false);
     try {
       const deadline = Date.now() + timeoutMs;
       for (;;) {
@@ -688,6 +721,10 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
   const updateThenLink = useCallback(async (runId: number): Promise<void> => {
     const stale = () => runId !== runIdRef.current || !mountedRef.current;
     const ip = robotIpRef.current;
+    if (ip) {
+      if (!(await prepareSetupLan(runId, 'wifi-already-connected')) || stale()) return;
+      if (getPlatform() === 'android') checkRobotReachable(ip);
+    }
     if (ip && !SKIP_DAEMON_UPDATE) {
       try {
         const outcome = await updateRobot({
@@ -745,7 +782,7 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
     if (bleConnectedRef.current) await play(WAITING_MOVE);
     if (stale()) return;
     setPhase('linking-account');
-  }, []);
+  }, [checkRobotReachable, prepareSetupLan]);
 
   const submitPin = useCallback(
     (pin: string) => {
@@ -1031,7 +1068,8 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
         // earlier poll came up empty (stale NETWORK_STATUS, BLE hiccup), retry
         // it now - BLE is still connected - so "Try again" from the error
         // below actually re-reads instead of looping on a dead ref.
-        let ip = robotIpRef.current;
+        const previousIp = robotIpRef.current;
+        let ip = previousIp;
         if (!ip) {
           ip = await resolveRobotIp(runId, IP_POLL_TIMEOUT_MS);
           if (runId !== runIdRef.current || !mountedRef.current) return;
@@ -1047,6 +1085,12 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
           });
           setPhase('error');
           return;
+        }
+
+        if (!(await prepareSetupLan(runId, 'linking-account')) ||
+            runId !== runIdRef.current || !mountedRef.current) return;
+        if (getPlatform() === 'android' && previousIp !== ip) {
+          checkRobotReachable(ip);
         }
 
         // Prefer the redirect-free device-code flow. `null` ⇒ older daemon
@@ -1133,13 +1177,16 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
         fail((e as Error).message ?? String(e), 'linking-account');
       }
     })();
-  }, [token, fail, resolveRobotIp]);
+  }, [token, fail, resolveRobotIp, prepareSetupLan, checkRobotReachable]);
 
   // ── recovery / lifecycle ────────────────────────────────────────────────────
 
   const retry = useCallback(() => {
     const target = error?.recoverPhase ?? 'scanning';
     setError(null);
+    if (target === 'wifi-already-connected' && connectedSsidRef.current) {
+      setSelectedSsid(connectedSsidRef.current);
+    }
     if (target === 'scanning') {
       scheduleBleScanStart('immediate');
       return;
@@ -1236,6 +1283,7 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
     setRobotLanIp(null);
     setResolvingIp(false);
     setRobotReachable(null);
+    setCheckingRobotReachability(false);
     connectedSsidRef.current = null;
     setConnectedSsid(null);
     setDeviceUserCode(null);
@@ -1263,6 +1311,7 @@ export function useSetupMachine({ token }: UseSetupMachineOptions): SetupMachine
     robotLanIp,
     resolvingIp,
     robotReachable,
+    checkingRobotReachability,
     connectedSsid,
     deviceUserCode,
     deviceVerificationUri,
