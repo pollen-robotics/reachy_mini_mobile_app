@@ -44,6 +44,13 @@ import { SESSION_TIMINGS } from './timings';
 const DEFAULT_ATTEMPT_TIMEOUT_MS = SESSION_TIMINGS.startAttemptTimeoutMs;
 const PROGRESS_TIMEOUT_MS = SESSION_TIMINGS.startAttemptProgressTimeoutMs;
 
+const SESSION_START_TIMEOUT_MESSAGE =
+  'Robot did not respond in time. It may be busy with another app. ' +
+  'Try again in a moment, or restart the robot if the problem persists.';
+
+// A timeout before ICE connected can be affected by LAN permission.
+export class SessionTransportTimeout extends Error {}
+
 export interface StartRobotSessionOptions {
   /** Live SDK instance returned by `new ReachyMini(...)`. */
   robot: ReachyMiniInstance;
@@ -182,10 +189,9 @@ async function tryStartSession(
       err,
     );
     const reason = timedOut
-      ? new Error(
-          'Robot did not respond in time. It may be busy with another app. ' +
-            'Try again in a moment, or restart the robot if the problem persists.',
-        )
+      ? extended
+        ? new Error(SESSION_START_TIMEOUT_MESSAGE)
+        : new SessionTransportTimeout(SESSION_START_TIMEOUT_MESSAGE)
       : err instanceof Error
         ? err
         : new Error(String(err));

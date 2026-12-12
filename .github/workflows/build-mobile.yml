@@ -582,7 +582,9 @@ jobs:
         # navigation buttons. The tracked script rewrites MainActivity.kt
         # with a WindowInsets -> CSS-variable bridge consumed by
         # src/shared/android-insets.ts. Idempotent.
-        run: python3 scripts/patch-android-insets.py
+        run: |
+          python3 scripts/patch-android-insets.py
+          python3 scripts/patch-android-local-network.py
 
       - name: Patch AndroidManifest (app permissions + strip GPS injected by blec)
         # Two patches, applied together:
@@ -1618,7 +1620,9 @@ jobs:
       - name: Patch MainActivity (safe-area inset bridge)
         # Mirror of the debug job's step of the same name; see it for the
         # rationale. Idempotent.
-        run: python3 scripts/patch-android-insets.py
+        run: |
+          python3 scripts/patch-android-insets.py
+          python3 scripts/patch-android-local-network.py
 
       - name: Patch AndroidManifest (app permissions + strip GPS injected by blec)
         # Mirror of the debug job's "Patch AndroidManifest
