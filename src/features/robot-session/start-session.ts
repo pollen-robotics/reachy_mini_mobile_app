@@ -50,6 +50,9 @@ const SESSION_START_TIMEOUT_MESSAGE =
 
 // A timeout before ICE connected can be affected by LAN permission.
 export class SessionTransportTimeout extends Error {}
+// The remote can end a still-connecting attempt before our timeout fires.
+export class SessionTransportEndedBeforeIce extends Error {}
+const SESSION_ENDED_BEFORE_START = 'Session ended before it could start';
 
 export interface StartRobotSessionOptions {
   /** Live SDK instance returned by `new ReachyMini(...)`. */
@@ -188,13 +191,17 @@ async function tryStartSession(
       )}ms (timedOut=${timedOut}):`,
       err,
     );
-    const reason = timedOut
-      ? extended
+    let reason = err instanceof Error ? err : new Error(String(err));
+    if (timedOut) {
+      reason = extended
         ? new Error(SESSION_START_TIMEOUT_MESSAGE)
-        : new SessionTransportTimeout(SESSION_START_TIMEOUT_MESSAGE)
-      : err instanceof Error
-        ? err
-        : new Error(String(err));
+        : new SessionTransportTimeout(SESSION_START_TIMEOUT_MESSAGE);
+    } else if (!extended && (
+      reason.message === SESSION_ENDED_BEFORE_START ||
+      reason.message.startsWith(SESSION_ENDED_BEFORE_START + ':')
+    )) {
+      reason = new SessionTransportEndedBeforeIce(reason.message, { cause: reason });
+    }
     return { ok: false, reason, timedOut };
   } finally {
     robot.removeEventListener('iceStateChange', onIce);

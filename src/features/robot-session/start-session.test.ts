@@ -9,6 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isLocalNetworkFailureCandidate, shouldSuggestLocalNetwork } from './local-network-recovery';
 import { startRobotSession } from './start-session';
 import type { ReachyMiniInstance } from './sdk-types';
 import { SESSION_TIMINGS } from './timings';
@@ -31,7 +32,7 @@ function fakeRobot() {
   });
   const ice = (state: string) =>
     target.dispatchEvent(new CustomEvent('iceStateChange', { detail: { state } }));
-  return { robot: robot as unknown as ReachyMiniInstance, raw: robot, ice, resolve: () => resolveStart() };
+  return { robot: robot as unknown as ReachyMiniInstance, raw: robot, ice, resolve: () => resolveStart(), reject: (error: Error) => rejectStart(error) };
 }
 
 const expectedStop = async (fn: () => Promise<unknown>) => {
@@ -106,6 +107,34 @@ describe('startRobotSession timeout', () => {
 
     ice('connected');
     await vi.advanceTimersByTimeAsync(SESSION_TIMINGS.startAttemptProgressTimeoutMs + 100);
+    expect(raw.stopSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('permission recovery after a remote session end', () => {
+  const earlyEnd = 'Session ended before it could start: unknown reason';
+
+  it.each([
+    ['checking', earlyEnd, true, false, true],
+    ['checking', earlyEnd, false, false, false],
+    ['checking', earlyEnd, true, true, false],
+    ['connected', earlyEnd, true, false, false],
+    ['completed', earlyEnd, true, false, false],
+    ['checking', 'Robot is in use', true, false, false],
+  ] as const)('handles ICE %s and %s (denied=%s, ready=%s)', async (iceState, message, denied, ready, showHelp) => {
+    const { robot, raw, ice, reject } = fakeRobot();
+    const outcome = startRobotSession({ robot, peerId: 'p', expectedStop });
+    ice(iceState);
+    await vi.advanceTimersByTimeAsync(SESSION_TIMINGS.startAttemptTimeoutMs - 300);
+    reject(new Error(message));
+
+    const result = await outcome;
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('Expected rejected session start');
+    expect(result.reason.message).toBe(message);
+    expect(shouldSuggestLocalNetwork(denied, ready, isLocalNetworkFailureCandidate(result.reason))).toBe(showHelp);
+
+    await vi.advanceTimersByTimeAsync(SESSION_TIMINGS.startAttemptProgressTimeoutMs);
     expect(raw.stopSession).not.toHaveBeenCalled();
   });
 });

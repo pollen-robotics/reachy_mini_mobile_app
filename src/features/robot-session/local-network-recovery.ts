@@ -1,4 +1,4 @@
-import { SessionTransportTimeout } from './start-session';
+import { SessionTransportEndedBeforeIce, SessionTransportTimeout } from './start-session';
 
 export type LocalNetworkPermissionStatus = 'notRequired' | 'granted' | 'denied' | 'settingsRequired';
 
@@ -20,10 +20,11 @@ export function getLocalNetworkHelp(status: LocalNetworkPermissionStatus): {
 }
 
 // Classify the raw failure before the engine replaces it with user-facing copy.
-// A WebView ICE timeout may be related to a denied grant, but does not prove it.
+// A failed pre-ICE attempt may be related to a denied grant, but does not prove it.
 export function isLocalNetworkFailureCandidate(error: unknown): boolean {
   return (
     error instanceof SessionTransportTimeout ||
+    error instanceof SessionTransportEndedBeforeIce ||
     (error instanceof Error && error.message.includes('LOCAL_NETWORK_PERMISSION_MISSING'))
   );
 }
