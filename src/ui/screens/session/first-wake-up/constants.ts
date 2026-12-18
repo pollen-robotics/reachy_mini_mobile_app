@@ -163,6 +163,7 @@ export const TROUBLE_TIPS: Record<TroubleStep, { title: string; tips: string[] }
       'Make sure nothing is covering my camera lens.',
       'Give the feed a few seconds to connect.',
       'If it stays black, try rebooting me.',
+      'Still black? Power me off and check that the camera ribbon cable is fully seated at both ends, blue side up.',
     ],
   },
 };
