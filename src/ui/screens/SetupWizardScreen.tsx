@@ -268,6 +268,7 @@ function StepView({
           robotIp={m.robotLanIp}
           resolvingIp={m.resolvingIp}
           robotReachable={m.robotReachable}
+          checkingReachability={m.checkingRobotReachability}
           onSkip={m.skipWifiSetup}
           onChangeNetwork={m.rescanWifi}
         />
@@ -298,6 +299,7 @@ function StepView({
           robotIp={m.robotLanIp}
           resolvingIp={m.resolvingIp}
           robotReachable={m.robotReachable}
+          checkingReachability={m.checkingRobotReachability}
         />
       );
     case 'device-code-waiting':
@@ -838,10 +840,12 @@ function RobotAddressBadge({
   ip,
   resolving,
   reachable,
+  checkingReachability,
 }: {
   ip: string | null;
   resolving: boolean;
   reachable: boolean | null;
+  checkingReachability: boolean;
 }) {
   let tint: string | undefined;
   let content: React.ReactNode;
@@ -865,10 +869,10 @@ function RobotAddressBadge({
       </>
     );
   } else if (ip) {
-    // IP known, reachability probe still in flight.
+    // Android can know the IP over BLE before the app checks LAN access.
     content = (
       <>
-        <CircularProgress size={12} sx={{ color: 'inherit' }} />
+        {checkingReachability && <CircularProgress size={12} sx={{ color: 'inherit' }} />}
         <Typography sx={monoSx}>{ip}</Typography>
       </>
     );
@@ -919,17 +923,26 @@ function LinkAccountView({
   robotIp,
   resolvingIp,
   robotReachable,
+  checkingReachability,
 }: {
   onLink: () => void;
   robotIp: string | null;
   resolvingIp: boolean;
   robotReachable: boolean | null;
+  checkingReachability: boolean;
 }) {
   return (
     <SetupScaffold
       title="Link me to Hugging Face"
       caption="Sign in with Hugging Face so your Reachy can come online. We'll open your browser — keep this phone on the same Wi-Fi as the robot."
-      body={<RobotAddressBadge ip={robotIp} resolving={resolvingIp} reachable={robotReachable} />}
+      body={
+        <RobotAddressBadge
+          ip={robotIp}
+          resolving={resolvingIp}
+          reachable={robotReachable}
+          checkingReachability={checkingReachability}
+        />
+      }
       actions={<PrimaryButton onClick={onLink}>Sign in with Hugging Face</PrimaryButton>}
     />
   );
@@ -1085,6 +1098,7 @@ function AlreadyOnlineView({
   robotIp,
   resolvingIp,
   robotReachable,
+  checkingReachability,
   onSkip,
   onChangeNetwork,
 }: {
@@ -1092,6 +1106,7 @@ function AlreadyOnlineView({
   robotIp: string | null;
   resolvingIp: boolean;
   robotReachable: boolean | null;
+  checkingReachability: boolean;
   onSkip: () => void;
   onChangeNetwork: () => void;
 }) {
@@ -1111,7 +1126,14 @@ function AlreadyOnlineView({
           "I'm already online. You can skip Wi-Fi setup and finish linking me to Hugging Face."
         )
       }
-      body={<RobotAddressBadge ip={robotIp} resolving={resolvingIp} reachable={robotReachable} />}
+      body={
+        <RobotAddressBadge
+          ip={robotIp}
+          resolving={resolvingIp}
+          reachable={robotReachable}
+          checkingReachability={checkingReachability}
+        />
+      }
       actions={
         <Stack spacing={1} sx={{ width: '100%' }}>
           {/* Continue waits for the address: the update before sign-in needs it. */}

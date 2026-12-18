@@ -632,7 +632,7 @@ export interface ConversationEngineOptions {
    * it. The host typically renders it as a small caption / tooltip
    * under the orb.
    */
-  onErrorMessageChange?: (message: string | null) => void;
+  onErrorMessageChange?: (message: string | null, localNetworkFailureCandidate?: boolean) => void;
 
   /**
    * Notifies the host on each attempt of the connection-retry loop

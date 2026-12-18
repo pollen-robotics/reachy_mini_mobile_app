@@ -44,6 +44,16 @@ import { SESSION_TIMINGS } from './timings';
 const DEFAULT_ATTEMPT_TIMEOUT_MS = SESSION_TIMINGS.startAttemptTimeoutMs;
 const PROGRESS_TIMEOUT_MS = SESSION_TIMINGS.startAttemptProgressTimeoutMs;
 
+const SESSION_START_TIMEOUT_MESSAGE =
+  'Robot did not respond in time. It may be busy with another app. ' +
+  'Try again in a moment, or restart the robot if the problem persists.';
+
+// A timeout before ICE connected can be affected by LAN permission.
+export class SessionTransportTimeout extends Error {}
+// The remote can end a still-connecting attempt before our timeout fires.
+export class SessionTransportEndedBeforeIce extends Error {}
+const SESSION_ENDED_BEFORE_START = 'Session ended before it could start';
+
 export interface StartRobotSessionOptions {
   /** Live SDK instance returned by `new ReachyMini(...)`. */
   robot: ReachyMiniInstance;
@@ -181,14 +191,17 @@ async function tryStartSession(
       )}ms (timedOut=${timedOut}):`,
       err,
     );
-    const reason = timedOut
-      ? new Error(
-          'Robot did not respond in time. It may be busy with another app. ' +
-            'Try again in a moment, or restart the robot if the problem persists.',
-        )
-      : err instanceof Error
-        ? err
-        : new Error(String(err));
+    let reason = err instanceof Error ? err : new Error(String(err));
+    if (timedOut) {
+      reason = extended
+        ? new Error(SESSION_START_TIMEOUT_MESSAGE)
+        : new SessionTransportTimeout(SESSION_START_TIMEOUT_MESSAGE);
+    } else if (!extended && (
+      reason.message === SESSION_ENDED_BEFORE_START ||
+      reason.message.startsWith(SESSION_ENDED_BEFORE_START + ':')
+    )) {
+      reason = new SessionTransportEndedBeforeIce(reason.message, { cause: reason });
+    }
     return { ok: false, reason, timedOut };
   } finally {
     robot.removeEventListener('iceStateChange', onIce);

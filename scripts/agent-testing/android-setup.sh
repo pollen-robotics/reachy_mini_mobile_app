@@ -106,5 +106,6 @@ PY
 # 5. Patch MainActivity.kt with the safe-area inset bridge (the same
 #    tracked script CI runs in both jobs).
 python3 scripts/patch-android-insets.py
+python3 scripts/patch-android-local-network.py
 
 echo "Android scaffold ready. Build: yarn tauri android build --apk --target aarch64"

@@ -177,7 +177,7 @@ const onMicMutedChange: ((muted: boolean) => void) | null =
     ? options.onMicMutedChange
     : null;
 
-const onErrorMessageChange: ((message: string | null) => void) | null =
+const onErrorMessageChange: NonNullable<ConversationEngineOptions["onErrorMessageChange"]> | null =
   typeof options.onErrorMessageChange === "function"
     ? options.onErrorMessageChange
     : null;
@@ -417,10 +417,10 @@ if (onErrorMessageChange) {
   });
 }
 
-function emitErrorMessage(message: string | null): void {
+function emitErrorMessage(message: string | null, localNetworkFailureCandidate = false): void {
   if (!onErrorMessageChange) return;
   try {
-    onErrorMessageChange(message);
+    onErrorMessageChange(message, localNetworkFailureCandidate);
   } catch (err) {
     console.warn("[conversation-engine] onErrorMessageChange threw:", err);
   }

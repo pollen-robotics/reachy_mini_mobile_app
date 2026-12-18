@@ -15,6 +15,7 @@
 
 mod commands;
 mod oauth;
+mod local_network;
 
 use tauri::Manager;
 use tracing::info;
@@ -37,6 +38,7 @@ pub fn run() {
         .try_init();
 
     let builder = tauri::Builder::default()
+        .plugin(local_network::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
@@ -87,6 +89,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::daemon_fetch,
             commands::local_ips,
+            local_network::prepare_local_connection,
             oauth::start_oauth_bridge,
             oauth::cancel_oauth_bridge,
             oauth::take_oauth_callback,

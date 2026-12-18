@@ -40,6 +40,7 @@ interface SessionErrorViewProps {
   /** When provided, an additional outlined "Try again" button is
    *  rendered. */
   onRetry?: () => void;
+  retryLabel?: string;
 }
 
 export default function SessionErrorView({
@@ -47,6 +48,7 @@ export default function SessionErrorView({
   message,
   onBack,
   onRetry,
+  retryLabel = 'Try again',
 }: SessionErrorViewProps) {
   return (
     <Stack
@@ -104,7 +106,7 @@ export default function SessionErrorView({
                 '&:hover': { borderWidth: 1.5 },
               }}
             >
-              Try again
+              {retryLabel}
             </Button>
           ) : null}
         </Stack>
