@@ -91,6 +91,15 @@ export interface ConvAppUpdate {
   error: string | null;
 }
 
+/** What starts the robot's startup app (daemons before 1.16 have no choice). */
+export type StartupTrigger = 'boot' | 'antenna' | 'wake_word';
+
+export interface StartupSetting {
+  name: string | null;
+  /** Absent on daemons without triggers, where the antennas start it. */
+  triggers?: StartupTrigger[];
+}
+
 export interface ConvAppClient {
   // Daemon-side app lifecycle.
   getCurrentAppStatus(): Promise<CurrentAppStatus>;
@@ -100,13 +109,13 @@ export interface ConvAppClient {
    * app (one the user launched from the Apps tab) or nothing at all.
    */
   stopConvApp(): Promise<void>;
-  /** Stops whatever holds the slot. Only for clearing a crashed app. */
+  /** Stops whatever holds the slot. Only for clearing a crashed app, and at power-off. */
   stopCurrentApp(): Promise<void>;
   installConvApp(): Promise<void>;
-  /** The app the antennas start on wake-up (any app, not only this one), or `null`. */
-  getStartupApp(): Promise<string | null>;
-  /** Sets that app by name; `null` clears it. */
-  setStartupApp(name: string | null): Promise<void>;
+  /** The app the robot starts on its own (any app, not only this one) and what starts it. */
+  getStartupApp(): Promise<StartupSetting>;
+  /** Sets that app by name (`null` clears it); without `triggers`, the robot keeps its own. */
+  setStartupApp(name: string | null, triggers?: StartupTrigger[]): Promise<void>;
   checkConvAppUpdate(): Promise<ConvAppUpdate>;
   /** Starts a background update (stopping the app if it runs); poll `checkConvAppUpdate`. */
   updateConvApp(): Promise<void>;
@@ -169,15 +178,19 @@ export function createConvAppClient(robot: ReachyMiniInstance): ConvAppClient {
       );
     },
     async getStartupApp() {
-      const res = await robot.rpcCall<{ name: string | null } | null>(
+      const res = await robot.rpcCall<StartupSetting | null>(
         'apps.get_startup',
         {},
         { timeoutMs: STARTUP_TIMEOUT_MS }
       );
-      return res?.name ?? null;
+      return { name: res?.name ?? null, ...(res?.triggers ? { triggers: res.triggers } : {}) };
     },
-    async setStartupApp(name) {
-      await robot.rpcCall('apps.set_startup', { name }, { timeoutMs: STARTUP_TIMEOUT_MS });
+    async setStartupApp(name, triggers) {
+      await robot.rpcCall(
+        'apps.set_startup',
+        { name, ...(triggers ? { triggers } : {}) },
+        { timeoutMs: STARTUP_TIMEOUT_MS }
+      );
     },
     checkConvAppUpdate() {
       return robot.rpcCall<ConvAppUpdate>('apps.check_update', { name: CONV_APP_NAME });

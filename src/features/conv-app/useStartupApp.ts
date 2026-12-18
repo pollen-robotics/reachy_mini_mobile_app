@@ -1,19 +1,29 @@
 /**
- * React binding for the antenna start (`./startup-app`): reads the setting
- * each time the link to the robot comes up, and hides it while the link is
- * down so the switch never shows a value it cannot change.
+ * React binding for the app Reachy starts by itself (`./startup-app`): reads
+ * the setting each time the link to the robot comes up, and hides it while
+ * the link is down so nothing shows a value it cannot change.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ReachyMiniInstance } from '@/features/robot-session/sdk-types';
 
+import type { StartupTrigger } from './client';
 import {
   createStartupAppController,
   INITIAL_STARTUP_APP_STATE,
   type StartupAppController,
+  type StartupAppState,
 } from './startup-app';
 
-export function useStartupApp(getRobot: () => ReachyMiniInstance | null, live: boolean) {
+export interface StartupAppHandle extends StartupAppState {
+  refresh(): void;
+  save(name: string | null, triggers: StartupTrigger[]): Promise<boolean>;
+}
+
+export function useStartupApp(
+  getRobot: () => ReachyMiniInstance | null,
+  live: boolean
+): StartupAppHandle {
   const [state, setState] = useState(INITIAL_STARTUP_APP_STATE);
   const controllerRef = useRef<StartupAppController | null>(null);
 
@@ -29,9 +39,14 @@ export function useStartupApp(getRobot: () => ReachyMiniInstance | null, live: b
     };
   }, [getRobot, live]);
 
-  const setStartup = useCallback((next: boolean) => {
-    void controllerRef.current?.toggle(next);
+  const refresh = useCallback(() => {
+    void controllerRef.current?.refresh();
   }, []);
+  const save = useCallback(
+    (name: string | null, triggers: StartupTrigger[]) =>
+      controllerRef.current?.save(name, triggers) ?? Promise.resolve(false),
+    []
+  );
 
-  return { ...state, setStartup };
+  return { ...state, refresh, save };
 }

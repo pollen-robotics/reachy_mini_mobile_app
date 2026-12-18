@@ -48,6 +48,13 @@ export interface InstalledRobotApp {
    * resolve it (`custom_app_lan_url`). `null` from older daemons.
    */
   customAppLanUrl: string | null;
+  /**
+   * `js`: a JS app, whose page the robot serves whether the app runs or not.
+   * `python`: its web UI is up only while it runs.
+   */
+  kind: 'python' | 'js';
+  /** False for a JS app that is a page only: nothing runs on the robot. */
+  startable: boolean;
 }
 
 export type RobotAppJobKind = 'install' | 'remove' | 'update';

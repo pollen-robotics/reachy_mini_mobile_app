@@ -13,7 +13,8 @@
  *                            after a release, without re-running
  *                            the wake-up dance.
  *   - `tearDown()`           full teardown (A + B + C all going
- *                            down: gotoSleep + motors disabled +
+ *                            down: stop the app running on the
+ *                            robot + gotoSleep + motors disabled +
  *                            stopSession + disconnect).
  *
  * The conversation pipeline (layer D - HF realtime, antennas,
@@ -169,9 +170,10 @@ export interface RobotSessionHandle {
    *  If it fails, the engine lands back on `error` and the host's
    *  error view takes over. */
   recover: () => Promise<void>;
-  /** Full session teardown (sleep + motors disabled + stopSession +
-   *  disconnect). Used by the host before navigating away from the
-   *  screen. Resolves once the engine's lifecycle queue has drained. */
+  /** Full session teardown (stop whatever app runs on the robot +
+   *  sleep + motors disabled + stopSession + disconnect). Used by the
+   *  host before navigating away from the screen. Resolves once the
+   *  engine's lifecycle queue has drained. */
   tearDown: () => Promise<void>;
 
   // ─── Audio volume controls (pass-through to the SDK) ──────────────

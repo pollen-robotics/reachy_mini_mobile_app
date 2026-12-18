@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReachyMiniInstance } from '@/features/robot-session/sdk-types';
 
 import { CONV_APP_NAME } from './client';
-import { waitForConvAppExit } from './app-slot';
+import { waitForAppExit } from './app-slot';
 
 /** A robot whose `apps.status` answers the given states in order, then the last one. */
 function robotAnswering(...states: Array<string | null>) {
@@ -15,29 +15,29 @@ function robotAnswering(...states: Array<string | null>) {
   return { robot: { rpcCall } as unknown as ReachyMiniInstance, rpcCall };
 }
 
-describe('waitForConvAppExit', () => {
+describe('waitForAppExit', () => {
   it('returns at once when nothing runs', async () => {
     const { robot, rpcCall } = robotAnswering(null);
-    await waitForConvAppExit(robot, 1_000, 1);
+    await waitForAppExit(robot, CONV_APP_NAME, 1_000, 1);
     expect(rpcCall).toHaveBeenCalledTimes(1);
   });
 
   it('waits through starting and stopping until the app is gone', async () => {
     const { robot, rpcCall } = robotAnswering('starting', 'stopping', 'stopping', 'stopped');
-    await waitForConvAppExit(robot, 1_000, 1);
+    await waitForAppExit(robot, CONV_APP_NAME, 1_000, 1);
     expect(rpcCall).toHaveBeenCalledTimes(4);
   });
 
   it('gives up after the timeout', async () => {
     const { robot } = robotAnswering('stopping');
     const t0 = Date.now();
-    await waitForConvAppExit(robot, 30, 5);
+    await waitForAppExit(robot, CONV_APP_NAME, 30, 5);
     expect(Date.now() - t0).toBeLessThan(500);
   });
 
-  it('does not wait on another app', async () => {
+  it('does not wait on an app it was not asked about', async () => {
     const rpcCall = vi.fn(async () => ({ state: 'running', info: { name: 'reachy_mini_clock' } }));
-    await waitForConvAppExit({ rpcCall } as unknown as ReachyMiniInstance, 1_000, 1);
+    await waitForAppExit({ rpcCall } as unknown as ReachyMiniInstance, CONV_APP_NAME, 1_000, 1);
     expect(rpcCall).toHaveBeenCalledTimes(1);
   });
 
@@ -45,7 +45,7 @@ describe('waitForConvAppExit', () => {
     const rpcCall = vi.fn(async () => {
       throw new Error('closed');
     });
-    await waitForConvAppExit({ rpcCall } as unknown as ReachyMiniInstance, 1_000, 1);
+    await waitForAppExit({ rpcCall } as unknown as ReachyMiniInstance, CONV_APP_NAME, 1_000, 1);
     expect(rpcCall).toHaveBeenCalledTimes(1);
   });
 });
